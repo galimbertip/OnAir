@@ -4,9 +4,13 @@
  */
 'use strict';
 
-const APP = { name: 'GPverse OnAir', version: '4.7.2' };
+const APP = { name: 'GPverse OnAir', version: '4.8.0' };
 
 const CHANGELOG = [
+  { v: '4.8.0', date: '28/11/2026', title: 'Molta meno memoria: niente più rallentamenti', items: [
+    'Prima tutti i brani del deck venivano decompressi in RAM all\'avvio (~23 MB per ogni minuto di musica): con qualche sottofondo e capitolo si superavano i 400 MB e sui PC non recenti tutto andava a scatti, teleprompter compreso.',
+    'Ora sottofondi e capitoli (oltre 25 secondi) si suonano leggendo il file mentre vanno, come un lettore musicale: con un deck tipico l\'audio in memoria passa da 404 MB a meno di 10 MB. Sigle e stacchetti brevi restano in memoria per la partenza al millisecondo.',
+    'Pausa, ripresa dal punto giusto, brano successivo, abbassamento sotto i capitoli, riascolto prima del re-take e montaggio/esportazione funzionano come prima. Si può tornare al vecchio modo in Impostazioni → «Brani lunghi».' ] },
   { v: '4.7.2', date: '25/11/2026', title: 'Icona tutta sua', items: [
     'OnAir ha un\'icona dedicata (microfono al neon con le onde e la spia rossa di registrazione) invece del logo GPverse generico: sul desktop e nella barra si distingue dalle altre app. Il marchio GPverse resta dentro l\'app.' ] },
   { v: '4.7.1', date: '24/11/2026', title: 'Teleprompter staccato che non scorreva', items: [
@@ -551,9 +555,27 @@ async function decodeFile(id, sr) {
   }
 }
 const isVidRec = (rec) => /^video\//.test(rec.type || '') || /\.(mp4|m4v|webm|mov)$/i.test(rec.name || '');
+/* ---- Memoria: un minuto di musica decompressa occupa ~23 MB di RAM. I brani lunghi (sottofondi, capitoli, sigle finali
+   oltre ~75 s) non si decomprimono: si suonano leggendo il file man mano, come un lettore musicale. I brani brevi (sigla,
+   stacchetti, Iscriviti) restano in memoria per la massima precisione. */
+const LONG_S = 75;
+E.durs = new Map(); E.urls = new Map(); E.vids = new Set();
+async function fileDur(id) {
+  if (E.durs.has(id)) return E.durs.get(id);
+  const rec = await DB.get('files', id); if (!rec) return 0;
+  if (isVidRec(rec)) E.vids.add(id);
+  if (!E.urls.has(id)) E.urls.set(id, URL.createObjectURL(rec.blob));
+  const d = await new Promise(res => { const a = new Audio(); a.preload = 'metadata'; const t = setTimeout(() => res(0), 8000); a.onloadedmetadata = () => { clearTimeout(t); res(isFinite(a.duration) ? a.duration : 0); }; a.onerror = () => { clearTimeout(t); res(0); }; a.src = E.urls.get(id); });
+  E.durs.set(id, d); return d;
+}
+// nelle categorie a elenco (sottofondi, capitoli) si legge dal file sopra i 25 s; le sigle (un file alla volta) restano in memoria fino a 150 s
+// perché servono forma d'onda, zona del titolo e partenza al millisecondo
+const isLong = (id) => { if (S.settings.streamLong === false || E.vids.has(id) || !E.urls.has(id)) return false; const d = E.durs.get(id) || 0, single = CATS().some(c => c.type === 'single' && dk(c.id) === id); return d > (single ? LONG_S * 2 : 25); };
 async function loadBuffer(id) {
   if (!id || E.buffers.has(id)) return E.buffers.get(id);
-  try { const b = await decodeFile(id); if (b) E.buffers.set(id, b); return b; }
+  try {
+    const d = await fileDur(id); if (isLong(id)) return { duration: d, stream: true }; // letto dal file: niente RAM
+    const b = await decodeFile(id); if (b) { E.buffers.set(id, b); E.durs.set(id, b.duration); } return b; }
   catch (e) { toast('Non riesco a leggere ' + (S.names.get(id) || 'un file audio')); return null; }
 }
 async function preloadDeck() { for (const id of deckIds()) await loadBuffer(id); renderDeck(); }
@@ -641,10 +663,27 @@ function waitFlush(target, ms = 400) {
 }
 
 /* ---------------------------------------------------------- Riproduzione dal vivo */
-const posOf = (v, t) => v.offset + Math.max(0, t - v.startCtx);
+const posOf = (v, t) => v.el && !v.el.paused && v.playing ? v.el.currentTime + Math.max(0, t - now()) : v.offset + Math.max(0, t - v.startCtx);
 function addSeg(seg) { R.session.segs.push(seg); return seg; }
+/* brano lungo letto dal file (vedi LONG_S) */
+function startStream(ch, fileId, offset, when, extra, noSeg) {
+  const dur = E.durs.get(fileId) || 0, off = Math.max(0, Math.min(offset, dur - 0.01));
+  const el = new Audio(E.urls.get(fileId)); el.preload = 'auto';
+  const node = E.ctx.createMediaElementSource(el); node.connect(E.bus[ch]);
+  const v = { ch, fileId, el, node, startCtx: when, offset: off, dur, manual: false, seg: null, extra, stream: true, playing: false };
+  const free = () => { try { el.pause(); } catch (e) { } try { node.disconnect(); } catch (e) { } el.removeAttribute('src'); try { el.load(); } catch (e) { } };
+  v.src = { stop(w) { const d = (w ?? now()) - now(); if (d > 0.03) setTimeout(free, d * 1000); else free(); } };
+  try { el.currentTime = off; } catch (e) { }
+  // quando parte davvero: si corregge l'istante (il lettore impiega qualche centesimo), così il montaggio resta a tempo
+  el.addEventListener('playing', () => { if (v.manual || v.playing) return; v.playing = true; const real = now() - Math.max(0, el.currentTime - off); v.startCtx = real; if (v.seg && v.seg.tEnd == null && R.state !== 'idle') v.seg.tStart = tlAt(real); }, { once: true });
+  el.onended = () => onVoiceEnded(v);
+  const go = () => { if (!v.manual) el.play().catch(() => { }); }, dl = when - now(); dl > 0.03 ? setTimeout(go, dl * 1000) : go();
+  if (!noSeg && isRec()) v.seg = addSeg({ ch, fileId, tStart: tlAt(when), off, tEnd: null, ...extra });
+  E.voices[ch] = v; return v;
+}
 function startVoice(ch, fileId, offset, when, extra = {}, noSeg = false) {
   const buf = E.buffers.get(fileId);
+  if (!buf && isLong(fileId)) return startStream(ch, fileId, offset, when, extra, noSeg);
   if (!buf) { toast('File ancora in caricamento, riprova tra un attimo'); return null; }
   const off = Math.max(0, Math.min(offset, buf.duration - 0.01));
   const src = E.ctx.createBufferSource(); src.buffer = buf; src.connect(E.bus[ch]); src.start(when, off);
@@ -656,14 +695,14 @@ function startVoice(ch, fileId, offset, when, extra = {}, noSeg = false) {
 function stopVoice(ch, when, byHold = false) {
   const v = E.voices[ch]; if (!v) return null;
   when = when ?? now();
-  v.manual = true; try { v.src.stop(when); } catch (e) {}
   const pos = posOf(v, when);
+  v.manual = true; try { v.src.stop(when); } catch (e) {}
   if (v.seg && v.seg.tEnd == null) { v.seg.tEnd = Math.max(v.seg.tStart, tlAt(when)); if (byHold) v.seg.byHold = true; }
   E.voices[ch] = null; return pos;
 }
 function onVoiceEnded(v) {
   if (v.manual || E.voices[v.ch] !== v) return;
-  const endCtx = v.startCtx + (v.dur - v.offset);
+  const endCtx = v.stream ? now() : v.startCtx + (v.dur - v.offset);
   if (v.seg && v.seg.tEnd == null) v.seg.tEnd = tlAt(endCtx);
   E.voices[v.ch] = null;
   const c = catOf(v.ch);
@@ -842,8 +881,12 @@ async function commitHold() {
     const s = E.ctx.createBufferSource(); s.buffer = b; s.connect(E.bus.mon); s.start(base); R.preSrcs.push(s);
     for (const sg of kept) {
       if (open.includes(sg) || sg.tEnd <= w0) continue;
-      const buf = E.buffers.get(sg.fileId); if (!buf) continue;
-      const a = Math.max(sg.tStart, w0);
+      const buf = E.buffers.get(sg.fileId), a = Math.max(sg.tStart, w0);
+      if (!buf) { if (isLong(sg.fileId)) { // brano lungo: lo si riascolta leggendo il file
+          const el = new Audio(E.urls.get(sg.fileId)), n = E.ctx.createMediaElementSource(el); n.connect(E.bus[sg.ch]); try { el.currentTime = sg.off + (a - sg.tStart); } catch (e) { }
+          const t1 = setTimeout(() => el.play().catch(() => { }), Math.max(0, (base + (a - w0) - now()) * 1000)), t2 = setTimeout(() => { el.pause(); try { n.disconnect(); } catch (e) { } }, Math.max(0, (base + (sg.tEnd - w0) - now()) * 1000));
+          R.preSrcs.push({ stop() { clearTimeout(t1); clearTimeout(t2); el.pause(); try { n.disconnect(); } catch (e) { } } }); }
+        continue; }
       const src = E.ctx.createBufferSource(); src.buffer = buf; src.connect(E.bus[sg.ch]);
       src.start(base + (a - w0), sg.off + (a - sg.tStart)); src.stop(base + (sg.tEnd - w0)); R.preSrcs.push(src);
     }
@@ -1035,7 +1078,7 @@ async function prepSession(sess, decodeSr) {
   const bufs = new Map();
   for (const id of new Set(sess.segs.map(s => s.fileId))) {
     let b = decodeSr === E.sr ? E.buffers.get(id) : null;
-    if (!b) { try { b = await decodeFile(id, decodeSr); if (b && decodeSr === E.sr) E.buffers.set(id, b); } catch (e) { b = null; } }
+    if (!b) { try { b = await decodeFile(id, decodeSr); if (b && decodeSr === E.sr && !isLong(id)) E.buffers.set(id, b); } catch (e) { b = null; } }
     if (b) bufs.set(id, b);
   }
   const segs = sess.segs.map(s => ({ ...s, S: Math.round(s.tStart * srT), E: Math.round((s.tEnd ?? total / srT) * srT), O: Math.round(s.off * srT) })).filter(s => s.E > s.S && bufs.has(s.fileId));
@@ -3297,7 +3340,7 @@ const ED = {
     else if (d.kind === 'chap') { d.c.t = Math.max(0, Math.floor(this.xToT(x))); }
     else if (d.kind === 'move') { const len = d.en - d.st; let ns = Math.max(0, d.st + dt); ns = snapT(ns); const ne = snapT(ns + len); if (ne !== ns + len) ns = ne - len; d.g.tStart = Math.max(0, ns); d.g.tEnd = d.g.tStart + len; }
     else if (d.kind === 'trimL') { let ns = snapT(Math.min(d.en - 0.1, Math.max(0, d.st + dt))); if (d.off + (ns - d.st) < 0) ns = d.st - d.off; d.g.tStart = ns; d.g.off = d.off + (ns - d.st); }
-    else if (d.kind === 'trimR') { const buf = E.buffers.get(d.g.fileId), max = buf ? d.g.tStart + (buf.duration - d.g.off) : Infinity; d.g.tEnd = Math.min(max, Math.max(d.g.tStart + 0.1, snapT(d.en + dt))); }
+    else if (d.kind === 'trimR') { const bd = E.buffers.has(d.g.fileId) ? E.buffers.get(d.g.fileId).duration : E.durs.get(d.g.fileId), max = bd ? d.g.tStart + (bd - d.g.off) : Infinity; d.g.tEnd = Math.min(max, Math.max(d.g.tStart + 0.1, snapT(d.en + dt))); }
     this.dirty = true;
   },
   up(e) {
@@ -4212,6 +4255,10 @@ function wire() {
   $('setHelpRec').value = S.settings.helpOnRec === false ? '0' : '1';
   $('setLite').value = S.settings.lite ? '1' : '0';
   $('setLite').addEventListener('change', (e) => { S.settings.lite = e.target.value === '1'; saveSettings(); toast(S.settings.lite ? 'Modalità leggera accesa' : 'Modalità leggera spenta'); });
+  $('setStream').value = S.settings.streamLong === false ? '0' : '1';
+  $('setStream').addEventListener('change', async (e) => { S.settings.streamLong = e.target.value === '1'; saveSettings();
+    if (S.settings.streamLong) { for (const id of [...E.buffers.keys()]) if (isLong(id) && !Object.values(E.voices).some(v => v && v.fileId === id)) E.buffers.delete(id); toast('Brani lunghi letti dal file: memoria liberata'); }
+    else { toast('Carico tutti i brani in memoria…'); await preloadDeck(); toast('Tutti i brani sono in memoria'); } });
   $('setHelpRec').addEventListener('change', (e) => { S.settings.helpOnRec = e.target.value === '1'; saveSettings(); });
   $('ptSlow').addEventListener('click', () => { TP.speed = Math.max(1, TP.speed - 1); TP.layout(); TP.save(); });
   $('ptFast').addEventListener('click', () => { TP.speed = Math.min(20, TP.speed + 1); TP.layout(); TP.save(); });
