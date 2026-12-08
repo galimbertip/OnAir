@@ -7,6 +7,10 @@ Schema: **V.maior.minor.patch**
 
 La versione è visibile nell'app (in alto, accanto al logo) e cliccandola si vedono le novità.
 
+## V4.8.2 — 08/12/2026
+- Re-take dentro un capitolo: non parte più il capitolo successivo sopra quello che riprende (si riarmano solo i segnali partiti dopo il punto di ripresa).
+- Nuova prova automatica tests/tretake_full.js: voce, sottofondo, sigla, capitoli, teleprompter e segnali ripartono tutti dallo stesso punto, in tutte le modalità.
+
 ## V4.8.1 — 08/12/2026
 - Corretto: con i brani lunghi letti dal file (4.8.0), dopo un re-take il pezzo di sottofondo che riprendeva finiva qualche secondo troppo indietro nella scaletta → più re-take = sottofondi sovrapposti nell'esportazione.
 - Riparazione automatica delle sessioni registrate con la 4.8.0.

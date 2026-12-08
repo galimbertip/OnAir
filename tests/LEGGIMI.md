@@ -12,6 +12,7 @@ ffmpeg -f lavfi -i "sine=frequency=600:duration=8" -ac 2 sigla.mp3
 cd ..
 node tretake_stream.js 8779 fx/sott_lungo.mp3        # re-take ripetuti: sottofondo in fila, senza sovrapposizioni
 node tretake_stream_pre.js 8779 fx/sott_lungo.mp3 "" 2 # re-take premuto durante il riascolto
+node tretake_full.js 8779 follow      # re-take completo (anche: fixed, voice, 'follow dentro')
 node tstream.js                                       # brani lunghi letti dal file: pausa, ripresa, capitoli, esportazione
 ```
 `trepair.js` controlla la riparazione di una sessione registrata con la 4.8.0 (serve un profilo del browser con quella sessione).

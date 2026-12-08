@@ -4,9 +4,12 @@
  */
 'use strict';
 
-const APP = { name: 'GPverse OnAir', version: '4.8.1' };
+const APP = { name: 'GPverse OnAir', version: '4.8.2' };
 
 const CHANGELOG = [
+  { v: '4.8.2', date: '08/12/2026', title: 'Re-take: tutto riparte dallo stesso punto', items: [
+    'Se il re-take cadeva dentro un capitolo (o dopo un altro segnale), il teleprompter, tornando un po\' indietro per il riascolto, ripassava sul segnale e faceva partire il capitolo SUCCESSIVO sopra quello che stava riprendendo. Ora si riarmano solo i segnali partiti dopo il punto di ripresa.',
+    'Verificato in tutte e tre le modalità del teleprompter: voce, sottofondo, sigla, capitoli e testo ripartono tutti dallo stesso punto; se il punto cade prima di un segnale, rileggendo riparte lo stesso stacchetto (non il successivo).' ] },
   { v: '4.8.1', date: '08/12/2026', title: 'Re-take e sottofondo di nuovo a posto', items: [
     'Corretto un difetto grave della 4.8.0: dopo un re-take il sottofondo (letto dal file) veniva rimesso nella scaletta qualche secondo troppo indietro; con più re-take nello stesso punto nell\'esportazione si sentivano più sottofondi sovrapposti. La voce non era toccata.',
     'Le sessioni registrate con la 4.8.0 vengono riparate da sole all\'avvio: ogni pezzo di sottofondo torna esattamente dove riprendeva.' ] },
@@ -2665,7 +2668,7 @@ const TP = {
   },
   fire(c) {
     // ogni segnale parte una volta sola: muovendo il testo con frecce o rotellina non riparte (solo un re-take che torna prima lo riattiva)
-    if (c.dataset.done === '1') return; c.dataset.done = '1';
+    if (c.dataset.done === '1') return; c.dataset.done = '1'; if (isRec()) c.dataset.ft = tlAt(now()).toFixed(3); // quando è partito (per il re-take)
     c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 900);
     const k = c.dataset.cue, n = +c.dataset.n;
     if (k === 'ISCRIVITI') SUB.start();
@@ -2712,10 +2715,14 @@ const TP = {
     R.tpLog = R.tpLog.filter(e => e.t <= Tq + 0.01);
     let y = null, run = null; for (const e of R.tpLog) { if (e.t <= w0 + 0.01) y = e.y; run = e.run; }
     if (y != null) this.setTop(y);
-    { const ly = this.lineY(); for (const c of this.cues) if (this.cueY(c) > ly) { delete c.dataset.done; delete c.dataset.pre; } }
+    // si riarmano SOLO i segnali partiti dopo il punto di ripresa: quelli partiti prima (es. il capitolo che sta riprendendo)
+    // restano fatti anche se il testo, tornando un po' più indietro per il riascolto, ci ripassa sopra
+    { const ly = this.lineY(); for (const c of this.cues) { const ft = parseFloat(c.dataset.ft);
+        if (c.dataset.done === '1' && !isNaN(ft)) { if (ft > Tq + 0.01) { delete c.dataset.done; delete c.dataset.pre; delete c.dataset.ft; c.dataset.fired = '0'; } else c.dataset.fired = '1'; }
+        else if (this.cueY(c) > ly) { delete c.dataset.done; delete c.dataset.pre; } } }
     this.running = run != null ? run : this.wasRunning; this.lastT = performance.now(); this.layout();
   },
-  onFinish() { this.running = false; this.voiceWait = null; this.pendingLoops.clear(); for (const c of this.cues || []) { delete c.dataset.pre; delete c.dataset.done; } VF.stop(); this.layout(); HELP.onFinish(); },
+  onFinish() { this.running = false; this.voiceWait = null; this.pendingLoops.clear(); for (const c of this.cues || []) { delete c.dataset.pre; delete c.dataset.done; delete c.dataset.ft; } VF.stop(); this.layout(); HELP.onFinish(); },
   edit(on) {
     $('ptEditBox').hidden = !on; $('ptView').hidden = on;
     if (on) { $('ptArea').value = this.text; $('ptArea').focus(); }
