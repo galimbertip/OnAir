@@ -7,6 +7,10 @@ Schema: **V.maior.minor.patch**
 
 La versione è visibile nell'app (in alto, accanto al logo) e cliccandola si vedono le novità.
 
+## V4.8.1 — 08/12/2026
+- Corretto: con i brani lunghi letti dal file (4.8.0), dopo un re-take il pezzo di sottofondo che riprendeva finiva qualche secondo troppo indietro nella scaletta → più re-take = sottofondi sovrapposti nell'esportazione.
+- Riparazione automatica delle sessioni registrate con la 4.8.0.
+
 ## V4.8.0 — 28/11/2026
 - Memoria: sottofondi e capitoli oltre 25 s non vengono più decompressi in RAM ma letti dal file mentre suonano (deck tipico: da 404 MB a meno di 10 MB di audio in memoria; Chrome circa 460 MB in meno). Sigle e stacchetti brevi restano in memoria.
 - Impostazione «Brani lunghi» per tornare al caricamento completo.

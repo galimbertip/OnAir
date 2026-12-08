@@ -1,0 +1,17 @@
+# Prove automatiche (Playwright)
+
+Servono Node + Playwright e ffmpeg. Avvia l'app da questa cartella: `python3 -m http.server 8779`, poi da `tests/`:
+
+```
+mkdir -p fx && cd fx
+ffmpeg -f lavfi -i "sine=frequency=220:duration=240" -ac 2 sott_lungo.mp3
+ffmpeg -f lavfi -i "sine=frequency=440:duration=12" -ac 2 sott_corto.mp3
+ffmpeg -f lavfi -i "sine=frequency=180:duration=120" -ar 48000 -ac 1 mic.wav
+for i in 1 2; do ffmpeg -f lavfi -i "sine=frequency=$((200+i*50)):duration=240" -ac 2 sott$i.mp3; ffmpeg -f lavfi -i "sine=frequency=$((300+i*30)):duration=60" -ac 2 cap$i.mp3; done
+ffmpeg -f lavfi -i "sine=frequency=600:duration=8" -ac 2 sigla.mp3
+cd ..
+node tretake_stream.js 8779 fx/sott_lungo.mp3        # re-take ripetuti: sottofondo in fila, senza sovrapposizioni
+node tretake_stream_pre.js 8779 fx/sott_lungo.mp3 "" 2 # re-take premuto durante il riascolto
+node tstream.js                                       # brani lunghi letti dal file: pausa, ripresa, capitoli, esportazione
+```
+`trepair.js` controlla la riparazione di una sessione registrata con la 4.8.0 (serve un profilo del browser con quella sessione).

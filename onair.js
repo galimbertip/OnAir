@@ -4,9 +4,12 @@
  */
 'use strict';
 
-const APP = { name: 'GPverse OnAir', version: '4.8.0' };
+const APP = { name: 'GPverse OnAir', version: '4.8.1' };
 
 const CHANGELOG = [
+  { v: '4.8.1', date: '08/12/2026', title: 'Re-take e sottofondo di nuovo a posto', items: [
+    'Corretto un difetto grave della 4.8.0: dopo un re-take il sottofondo (letto dal file) veniva rimesso nella scaletta qualche secondo troppo indietro; con più re-take nello stesso punto nell\'esportazione si sentivano più sottofondi sovrapposti. La voce non era toccata.',
+    'Le sessioni registrate con la 4.8.0 vengono riparate da sole all\'avvio: ogni pezzo di sottofondo torna esattamente dove riprendeva.' ] },
   { v: '4.8.0', date: '28/11/2026', title: 'Molta meno memoria: niente più rallentamenti', items: [
     'Prima tutti i brani del deck venivano decompressi in RAM all\'avvio (~23 MB per ogni minuto di musica): con qualche sottofondo e capitolo si superavano i 400 MB e sui PC non recenti tutto andava a scatti, teleprompter compreso.',
     'Ora sottofondi e capitoli (oltre 25 secondi) si suonano leggendo il file mentre vanno, come un lettore musicale: con un deck tipico l\'audio in memoria passa da 404 MB a meno di 10 MB. Sigle e stacchetti brevi restano in memoria per la partenza al millisecondo.',
@@ -675,7 +678,11 @@ function startStream(ch, fileId, offset, when, extra, noSeg) {
   v.src = { stop(w) { const d = (w ?? now()) - now(); if (d > 0.03) setTimeout(free, d * 1000); else free(); } };
   try { el.currentTime = off; } catch (e) { }
   // quando parte davvero: si corregge l'istante (il lettore impiega qualche centesimo), così il montaggio resta a tempo
-  el.addEventListener('playing', () => { if (v.manual || v.playing) return; v.playing = true; const real = now() - Math.max(0, el.currentTime - off); v.startCtx = real; if (v.seg && v.seg.tEnd == null && R.state !== 'idle') v.seg.tStart = tlAt(real); }, { once: true });
+  // il lettore parte con qualche centesimo di ritardo: si corregge SOLO quel ritardo (mai ricalcolando l'orario dalla linea del tempo:
+  // durante il riascolto del re-take la musica riparte prima del punto di ripresa, e la 4.8.0 spostava il pezzo indietro → sottofondi sovrapposti)
+  el.addEventListener('playing', () => { if (v.manual || v.playing) return; v.playing = true;
+    const real = now() - Math.max(0, el.currentTime - off), lag = Math.max(0, Math.min(0.5, real - v.startCtx)); v.startCtx += lag;
+    if (v.seg && v.seg.tEnd == null && lag > 0.005) { if (v.seg.cont) v.seg.off = Math.max(0, v.seg.off - lag); else v.seg.tStart += lag; } }, { once: true });
   el.onended = () => onVoiceEnded(v);
   const go = () => { if (!v.manual) el.play().catch(() => { }); }, dl = when - now(); dl > 0.03 ? setTimeout(go, dl * 1000) : go();
   if (!noSeg && isRec()) v.seg = addSeg({ ch, fileId, tStart: tlAt(when), off, tEnd: null, ...extra });
@@ -3042,6 +3049,7 @@ async function openSessions(selId) {
   for (const s of all) {
     if (R.session && s.id === R.session.id) continue;
     s.mix = normMix(s.mix, catsOf(s));
+    if (!s.contFixed && /^4\.8\.0$/.test(s.appVersion || '') && fixContSegs(s)) DB.put('sessions', s.id, s);
     const el = document.createElement('li'); if (s.id === selId) el.classList.add('sel');
     const dur = sessDur(s);
     const missing = [...new Set(s.segs.map(g => g.fileId))].filter(id => !S.names.has(id));
@@ -4494,8 +4502,26 @@ function wire() {
 }
 
 /* Avvio */
+/* Riparazione delle sessioni registrate con la 4.8.0: dopo un re-take, il pezzo di sottofondo che riprendeva (cont) veniva
+   spostato indietro della durata del riascolto e si sovrapponeva al precedente. Il punto giusto si ricava dai dati: riprende
+   esattamente dove finiva il pezzo prima dello stesso brano (stessa posizione nel brano). La voce non è toccata. */
+function fixContSegs(s) {
+  if (!s || !Array.isArray(s.segs) || s.contFixed) return 0;
+  const orig = new Map(s.segs.map(g => [g, { tStart: g.tStart, tEnd: g.tEnd, off: g.off }])); let n = 0;
+  for (const g of [...s.segs].sort((a, b) => a.tStart - b.tStart)) {
+    if (!g.cont) continue; const o = orig.get(g);
+    const p = s.segs.filter(x => x !== g && x.ch === g.ch && x.fileId === g.fileId && orig.get(x).tEnd != null)
+      .map(x => ({ x, q: orig.get(x) })).filter(({ q }) => Math.abs(q.off + (q.tEnd - q.tStart) - o.off) < 0.08 && q.tEnd > o.tStart + 0.05)
+      .sort((a, b) => Math.abs(a.q.tEnd - o.tStart) - Math.abs(b.q.tEnd - o.tStart))[0];
+    if (!p) continue;
+    g.tStart = p.q.tEnd; g.off = p.x.off + (p.x.tEnd - p.x.tStart); n++; // riprende esattamente da dove era arrivata la musica: niente salti
+  }
+  s.segs = s.segs.filter(g => g.tEnd == null || g.tEnd > g.tStart + 1e-3);
+  s.contFixed = true; return n;
+}
 async function recoverSessions() {
   for (const s of await DB.all('sessions')) {
+    if (!s.contFixed && /^4\.8\.0$/.test(s.appVersion || '')) { const n = fixContSegs(s); await DB.put('sessions', s.id, s); if (n) toast(`Ho riparato il sottofondo della sessione «${s.name}»: ${n} pezzi rimessi al loro posto dopo i re-take`, 7000); }
     if (s.status === 'rec') {
       for (const g of s.segs) if (g.tEnd == null || g.tEnd > s.len / s.sr) g.tEnd = s.len / s.sr;
       s.status = 'recovered'; await DB.put('sessions', s.id, s);
