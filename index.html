@@ -548,6 +548,8 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
 .ct-btns button{min-height:58px;font-size:16px;font-weight:700}
 .ct-btns button.big{min-height:76px;font-size:20px}
 .ct-btns button.rec{border-color:var(--rec);color:var(--rec)}
+.guardbar{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:2000;max-width:min(920px,calc(100vw - 32px));padding:12px 16px;border-radius:12px;background:#3a0710;border:2px solid #ff2b4a;color:#fff;font-size:15px;line-height:1.45;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+.guardbar[hidden]{display:none}.guardbar button{margin-left:10px;min-height:0;padding:4px 12px}
 </style>
 </head>
 <body>
@@ -559,7 +561,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
     <p>Studio di registrazione per il podcast. Usa le cuffie: il microfono deve sentire solo la tua voce, la musica la mixa OnAir.</p>
     <button id="bootBtn" class="btn-big">ACCENDI LO STUDIO</button>
     <div id="bootErr" class="err" hidden></div>
-    <span class="ver" id="bootVer">V4.8.2</span>
+    <span class="ver" id="bootVer">V4.9.0</span>
   </div>
 </div>
 
@@ -567,7 +569,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
   <header class="top">
     <img class="logo" src="assets/logo.jpg" alt="">
     <div class="brand"><small>GPVERSE</small><b>OnAir</b></div>
-    <button class="ver" id="verBtn" title="Novità di questa versione">V4.8.2</button>
+    <button class="ver" id="verBtn" title="Novità di questa versione">V4.9.0</button>
     <span class="sp"></span>
     <span class="pill click" id="micPill" title="Controllo dispositivi">MIC</span>
     <span class="pill click" id="camPill" title="Controllo dispositivi">CAM</span>
@@ -696,7 +698,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
   </div>
 
   <div class="keys" id="keysLegend"></div>
-  <div class="foot"><span>GPverse OnAir · <span id="footVer">V4.8.2</span></span><span id="footInfo"></span></div>
+  <div class="foot"><span>GPverse OnAir · <span id="footVer">V4.9.0</span></span><span id="footInfo"></span></div>
 </div>
 
 <!-- Pausa / Re-take -->
@@ -915,6 +917,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
 <input type="file" id="fileOnair" accept=".onair,application/octet-stream" hidden>
 <input type="file" id="fileScript" accept=".txt,.md,text/plain" hidden>
 <div class="syncbar" id="syncBanner" hidden><span id="syncBannerTxt"></span><button id="syncBannerGo" class="main-act">⬇ Carica</button><button id="syncBannerNo">Più tardi</button></div>
+<div class="guardbar bad" id="guardBar" role="alert" hidden></div>
 <div class="toast" id="toast" hidden></div>
 
 <script src="lib/lame.min.js"></script>

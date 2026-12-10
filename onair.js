@@ -4,9 +4,15 @@
  */
 'use strict';
 
-const APP = { name: 'GPverse OnAir', version: '4.8.2' };
+const APP = { name: 'GPverse OnAir', version: '4.9.0' };
 
 const CHANGELOG = [
+  { v: '4.9.0', date: '10/12/2026', title: 'Protezioni per le registrazioni lunghe', items: [
+    'Spazio esaurito: se il browser non riesce a salvare (disco o spazio del sito pieno) compare subito un avviso grande; prima falliva in silenzio e la registrazione restava solo in memoria. Prima di registrare controlla lo spazio libero e avvisa se basta per meno di un\'ora.',
+    'Mentre registri lo schermo resta acceso e il PC non va in sospensione, anche se leggi senza toccare tastiera e mouse.',
+    'Se il microfono si scollega (es. cuffia Bluetooth) la registrazione va subito in pausa con un avviso, invece di registrare silenzio.',
+    'Esportazioni: il file esportato prima viene liberato dalla memoria (un video restava fino alla chiusura della pagina).',
+    'All\'avvio vengono eliminati i file audio/video tolti dal deck e non usati da nessuna sessione: liberano spazio per le registrazioni.' ] },
   { v: '4.8.2', date: '08/12/2026', title: 'Re-take: tutto riparte dallo stesso punto', items: [
     'Se il re-take cadeva dentro un capitolo (o dopo un altro segnale), il teleprompter, tornando un po\' indietro per il riascolto, ripassava sul segnale e faceva partire il capitolo SUCCESSIVO sopra quello che stava riprendendo. Ora si riarmano solo i segnali partiti dopo il punto di ripresa.',
     'Verificato in tutte e tre le modalità del teleprompter: voce, sottofondo, sigla, capitoli e testo ripartono tutti dallo stesso punto; se il punto cade prima di un segnale, rileggendo riparte lo stesso stacchetto (non il successivo).' ] },
@@ -368,7 +374,8 @@ const DB = {
     });
   },
   async get(s, k) { if (!this.ok) return this.mem[s].get(k); try { return await this._tx(s, 'readonly', o => o.get(k)); } catch (e) { return this.mem[s].get(k); } },
-  async put(s, k, v) { if (!this.ok) { this.mem[s].set(k, v); return; } try { await this._tx(s, 'readwrite', o => o.put(v, k)); } catch (e) { console.warn(e); this.mem[s].set(k, v); } },
+  async put(s, k, v) { if (!this.ok) { this.mem[s].set(k, v); return; } try { await this._tx(s, 'readwrite', o => o.put(v, k)); } catch (e) { console.warn(e); this.mem[s].set(k, v); if (typeof GUARD !== 'undefined') GUARD.writeFail(e, s); } },
+  async keys(s) { if (!this.ok) return [...this.mem[s].keys()]; try { return await this._tx(s, 'readonly', o => o.getAllKeys()); } catch (e) { return []; } },
   async del(s, k) { this.mem[s].delete(k); if (!this.ok) return; try { await this._tx(s, 'readwrite', o => o.delete(k)); } catch (e) { console.warn(e); } },
   async delRange(s, lo, hi) {
     for (const k of [...this.mem[s].keys()]) if (k >= lo && k <= hi) this.mem[s].delete(k);
@@ -530,6 +537,7 @@ async function initMic() {
     E.micSrc = E.ctx.createMediaStreamSource(E.micStream);
     await NS.wire();
     E.micOk = true;
+    const tr = E.micStream.getAudioTracks()[0]; if (tr) tr.addEventListener('ended', () => GUARD.micLost(tr));
   } catch (e) {
     console.warn('Microfono', e); E.micOk = false;
     if (S.settings.micId) { S.settings.micId = ''; saveSettings(); }
@@ -795,6 +803,7 @@ function sessionName() {
 }
 async function recStart() {
   if (R.state !== 'idle') return;
+  GUARD.onRecStart();
   HELP.onRecStart();
   if (!E.micOk) { toast('Microfono non disponibile: controlla il permesso nel browser o scegline un altro in Impostazioni'); return; }
   const id = 's' + Date.now();
@@ -922,7 +931,7 @@ async function recFinish() {
   await V.stop();
   for (const s of R.session.segs) { if (s.tEnd == null || s.tEnd > R.len / E.sr) s.tEnd = R.len / E.sr; delete s.byHold; }
   clearInterval(R.autosave);
-  R.session.status = 'done';
+  R.session.status = 'done'; GUARD.wake(false);
   if (TP.mode === 'follow' || TP.wantFollow) { const d = DIC.summary(); if (d) R.session.diction = d; }
   await persistSession();
   const sid = R.session.id;
@@ -3154,6 +3163,8 @@ function openExport(el, s) {
         msg.textContent = norm && phase === 0 ? 'Misuro il volume…' : 'Creo il file…';
       });
       const url = URL.createObjectURL(res.blob); const ext = opts.format === 'wav' ? 'wav' : opts.format === 'webm' ? 'webm' : 'mp3';
+      // il file esportato prima (stesso tipo) si libera: un video da centinaia di MB restava in memoria fino alla chiusura della pagina
+      out.querySelectorAll('a.dl').forEach(o => { if ((o.download || '').endsWith('.' + ext)) { URL.revokeObjectURL(o.href); o.remove(); } });
       const a = document.createElement('a'); a.className = 'dl'; a.href = url;
       a.download = (s.name || 'puntata').replace(/[\\/:*?"<>|]+/g, '-') + (opts.tag ? ' - ' + opts.tag : '') + '.' + ext;
       a.textContent = '⬇ Scarica ' + a.download;
@@ -4126,6 +4137,50 @@ const CARD = {
   }
 };
 
+/* ------------------------------------------------ Protezioni durante la registrazione
+   - spazio: avviso se un salvataggio fallisce (prima falliva in silenzio e la registrazione restava solo in memoria) e controllo prima di partire
+   - schermo: resta acceso e il PC non va in sospensione mentre registri (anche se leggi senza toccare niente)
+   - microfono: se si scollega (es. cuffia Bluetooth) la registrazione va in pausa subito, invece di registrare silenzio */
+const GUARD = {
+  lock: null, warned: false,
+  banner(msg, kind) { const b = $('guardBar'); if (!b) return; if (!msg) { b.hidden = true; return; } b.innerHTML = msg; b.className = 'guardbar ' + (kind || 'bad'); b.hidden = false; },
+  writeFail(e, store) {
+    if (this.warned) return; this.warned = true; const full = e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message || ''));
+    this.banner((full ? '⚠ <b>Spazio esaurito</b>: ' : '⚠ <b>Non riesco a salvare</b>: ') + (R.state !== 'idle' ? 'la registrazione per ora è solo in memoria. <b>Non chiudere la pagina</b>: termina ed esporta subito, poi libera spazio (Sessioni → elimina le vecchie, dopo averle esportate).' : 'libera spazio eliminando le sessioni che hai già esportato.') + ' <button id="guardX">OK</button>');
+    const x = $('guardX'); if (x) x.addEventListener('click', () => this.banner(null));
+  },
+  async space() { try { const est = await navigator.storage.estimate(); return { free: (est.quota || 0) - (est.usage || 0), used: est.usage || 0, quota: est.quota || 0 }; } catch (e) { return null; } },
+  async onRecStart() {
+    this.wake(true);
+    const sp = await this.space(); if (!sp || !sp.quota) return;
+    const need = (S.settings.video && S.settings.video.on) ? 2.5e9 : 0.5e9; // circa un'ora di puntata
+    if (sp.free < need) toast(`⚠ Spazio libero per le registrazioni: ${(sp.free / 1e9).toFixed(1)} GB, basta per meno di un'ora${S.settings.video && S.settings.video.on ? ' di video' : ''}. Elimina le sessioni già esportate.`, 9000);
+  },
+  async wake(on) {
+    try {
+      if (on && !this.lock && 'wakeLock' in navigator) { this.lock = await navigator.wakeLock.request('screen'); this.lock.addEventListener('release', () => { this.lock = null; }); }
+      if (!on && this.lock) { await this.lock.release(); this.lock = null; }
+    } catch (e) { console.warn('schermo sempre acceso non disponibile', e); }
+  },
+  micLost(tr) {
+    if (!E.micStream || !E.micStream.getAudioTracks().includes(tr)) return; // microfono cambiato di proposito
+    E.micOk = false; renderStatus();
+    if (R.state === 'rec' || R.state === 'preroll') { enterHold('pause'); this.banner('⚠ <b>Il microfono si è scollegato</b>: ho messo in pausa la registrazione. Ricollegalo, sceglilo in «Dispositivi» e premi Riprendi. <button id="guardX">OK</button>'); }
+    else this.banner('⚠ <b>Il microfono si è scollegato</b>. Ricollegalo e sceglilo in «Dispositivi». <button id="guardX">OK</button>');
+    const x = $('guardX'); if (x) x.addEventListener('click', () => this.banner(null));
+  },
+  /* all'avvio: elimina i file audio/video tolti dal deck che non sono usati da nessuna parte (deck, sessioni, impostazioni) */
+  async cleanFiles() {
+    try {
+      const keys = (await DB.keys('files')).filter(k => /^f[0-9a-z]{8,}$/.test(k)); if (!keys.length) return;
+      const used = JSON.stringify([...(await DB.all('sessions')), ...(await DB.all('state')).map(x => { try { return JSON.parse(JSON.stringify(x, (k, v) => v instanceof Blob ? undefined : v)); } catch (e) { return null; } }), S.deck, S.settings]);
+      let n = 0; for (const k of keys) if (!used.includes(k)) { await DB.del('files', k); n++; }
+      if (n) console.log('OnAir: liberati ' + n + ' file non più usati');
+    } catch (e) { console.warn('pulizia file', e); }
+  }
+};
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && R.state !== 'idle') GUARD.wake(true); });
+
 /* Tastiera (anche dalla finestra dello specchietto) */
 document.addEventListener('keydown', (e) => onKeyMain(e));
 function onKeyMain(e) {
@@ -4575,7 +4630,7 @@ async function boot() {
       wire(); SIGBAR.setup(); renderAll(); TP.render(); DOCK.init(); requestAnimationFrame(loop);
       if (S.settings.camId !== 'none') await CAM.init(S.settings.camId); else CAM.chosen = 'none';
       await DEV.open(true);
-      await preloadDeck(); await recoverSessions(); SYNC.startupCheck();
+      await preloadDeck(); await recoverSessions(); SYNC.startupCheck(); setTimeout(() => GUARD.cleanFiles(), 8000);
     } catch (e) {
       console.error(e); $('bootErr').textContent = 'Non riesco ad avviare l\'audio: ' + e.message + '. Usa Chrome, Edge o Firefox aggiornati.'; $('bootErr').hidden = false; $('bootBtn').disabled = false;
     }

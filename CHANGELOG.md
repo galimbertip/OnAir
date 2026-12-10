@@ -7,6 +7,14 @@ Schema: **V.maior.minor.patch**
 
 La versione è visibile nell'app (in alto, accanto al logo) e cliccandola si vedono le novità.
 
+## V4.9.0 — 10/12/2026
+- Avviso immediato se un salvataggio fallisce (spazio esaurito) e controllo dello spazio libero prima di registrare.
+- Schermo sempre acceso / niente sospensione durante la registrazione (Wake Lock).
+- Microfono scollegato durante la registrazione: pausa immediata con avviso.
+- Le esportazioni precedenti vengono liberate dalla memoria.
+- Pulizia all'avvio dei file del deck non più usati da deck e sessioni.
+- Nuove prove: tests/tgiro.js (giro totale dell'app) e tests/tguard.js (protezioni).
+
 ## V4.8.2 — 08/12/2026
 - Re-take dentro un capitolo: non parte più il capitolo successivo sopra quello che riprende (si riarmano solo i segnali partiti dopo il punto di ripresa).
 - Nuova prova automatica tests/tretake_full.js: voce, sottofondo, sigla, capitoli, teleprompter e segnali ripartono tutti dallo stesso punto, in tutte le modalità.
