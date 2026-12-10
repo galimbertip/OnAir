@@ -550,6 +550,18 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
 .ct-btns button.rec{border-color:var(--rec);color:var(--rec)}
 .guardbar{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:2000;max-width:min(920px,calc(100vw - 32px));padding:12px 16px;border-radius:12px;background:#3a0710;border:2px solid #ff2b4a;color:#fff;font-size:15px;line-height:1.45;box-shadow:0 10px 40px rgba(0,0,0,.6)}
 .guardbar[hidden]{display:none}.guardbar button{margin-left:10px;min-height:0;padding:4px 12px}
+.hold-vid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.hold-vid figure{margin:0;display:flex;flex-direction:column;gap:4px}
+.hold-vid img,.hold-vid canvas{width:100%;aspect-ratio:16/9;object-fit:contain;background:#000;border:1px solid var(--line2);border-radius:8px}
+.hold-vid figcaption{font-size:12px;color:var(--dim)}
+.hold-vid label{grid-column:1/-1}
+.vbox .vghost{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.42;pointer-events:none;z-index:3}
+.vbox .vghost[hidden]{display:none}
+.pre-list{list-style:none;margin:6px 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.pre-list li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;background:#02040a;border:1px solid var(--line2);border-radius:10px;line-height:1.4}
+.pre-list li>span:first-child{font-size:20px;line-height:1}
+.eta{font:600 12px var(--f-mono);color:var(--dim);white-space:nowrap}
+.eta.rec{color:var(--cyan)}
 </style>
 </head>
 <body>
@@ -561,7 +573,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
     <p>Studio di registrazione per il podcast. Usa le cuffie: il microfono deve sentire solo la tua voce, la musica la mixa OnAir.</p>
     <button id="bootBtn" class="btn-big">ACCENDI LO STUDIO</button>
     <div id="bootErr" class="err" hidden></div>
-    <span class="ver" id="bootVer">V4.9.0</span>
+    <span class="ver" id="bootVer">V5.0.0</span>
   </div>
 </div>
 
@@ -569,7 +581,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
   <header class="top">
     <img class="logo" src="assets/logo.jpg" alt="">
     <div class="brand"><small>GPVERSE</small><b>OnAir</b></div>
-    <button class="ver" id="verBtn" title="Novità di questa versione">V4.9.0</button>
+    <button class="ver" id="verBtn" title="Novità di questa versione">V5.0.0</button>
     <span class="sp"></span>
     <span class="pill click" id="micPill" title="Controllo dispositivi">MIC</span>
     <span class="pill click" id="camPill" title="Controllo dispositivi">CAM</span>
@@ -597,7 +609,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
     <div class="pt-bar">
       <h2>TELEPROMPTER</h2>
       <button id="ptRun" title="Avvia o ferma lo scorrimento">⏯ Scorri<span class="kbd" data-act="tpRun">P</span></button>
-      <button type="button" class="grp dic" id="ptDiction" hidden title="Controllo pronuncia: quante parole arrivano chiare e a che ritmo parli. Clic: resoconto">🎙 Pronuncia —</button>
+      <span class="grp eta" id="ptEta" title="Durata stimata della puntata">⏱ —</span><button type="button" class="grp dic" id="ptDiction" hidden title="Controllo pronuncia: quante parole arrivano chiare e a che ritmo parli. Clic: resoconto">🎙 Pronuncia —</button>
       <select id="ptMode" aria-label="Come scorre il testo" title="Come scorre il testo (tasto M)"><option value="fixed">Velocità fissa</option><option value="voice">Scorre quando parlo</option><option value="follow">Segue le parole che leggo</option></select>
       <select id="ptStart" aria-label="Quando parte il testo" title="Quando parte lo scorrimento"><option value="intro">Parte dopo la sigla</option><option value="rec">Parte con la registrazione</option><option value="manual">Parte a mano</option></select>
       <span class="grp" id="ptSpeedGrp" title="Velocità (Maiusc + frecce su e giù)">Velocità <button id="ptSlow" aria-label="Più lento">−</button><output id="ptSpeed">6</output><button id="ptFast" aria-label="Più veloce">+</button></span>
@@ -632,7 +644,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
 
   <section class="vcard pnl" id="vcard" data-panel="video">
     <h2>VIDEO <span class="sp"></span><button class="switch" id="vLogoQ" aria-pressed="false" title="Logo in sovrimpressione sì / no (lo carichi in ⚙ Regola → Sfondo, logo e Iscriviti)">Logo</button><button id="vSubQ" title="Lancia l'animazione «Iscriviti» con il suono (tasto I)">🔔 Iscriviti</button><button class="switch" id="vAdjust" aria-pressed="false" title="Contorni, inquadratura, green screen, sfondo e logo">⚙ Regola</button><button class="switch" id="vOn" aria-pressed="true" title="Registra anche il video">Registra video</button></h2>
-    <div class="vbox" id="vBox"><canvas id="vCanvas" width="1280" height="720" style="display:none"></canvas><canvas id="vOut" width="1280" height="720"></canvas><div class="varea" id="vAreaBox" hidden></div><div class="vhint" id="vHint" hidden></div><div class="vmsg" id="vMsg" hidden></div><span class="vrec" id="vRec" hidden>● REC VIDEO</span><div class="sigbar" id="sigBar" hidden><div id="sigMsg"></div><canvas id="sigWave" title="Forma d'onda della sigla: la zona gialla è il titolo. A registrazione ferma trascina per segnarla, doppio clic per tornare all'automatico"></canvas></div></div>
+    <div class="vbox" id="vBox"><canvas id="vCanvas" width="1280" height="720" style="display:none"></canvas><canvas id="vOut" width="1280" height="720"></canvas><div class="varea" id="vAreaBox" hidden></div><div class="vhint" id="vHint" hidden></div><div class="vmsg" id="vMsg" hidden></div><img class="vghost" id="vGhost" alt="" hidden><span class="vrec" id="vRec" hidden>● REC VIDEO</span><div class="sigbar" id="sigBar" hidden><div id="sigMsg"></div><canvas id="sigWave" title="Forma d'onda della sigla: la zona gialla è il titolo. A registrazione ferma trascina per segnarla, doppio clic per tornare all'automatico"></canvas></div></div>
     <div class="vctl">
       <div class="vctl-h"><b>REGOLAZIONI VIDEO</b><span class="sp"></span><button id="vAdjClose" title="Chiudi e torna all'anteprima">✕ Chiudi</button></div>
     <div class="form"><label for="vVmode">Togli lo sfondo senza telo</label><select id="vVmode"><option value="scene">Con la scena vuota (toglie la stanza, tiene anche gli oggetti nuovi)</option><option value="ai">Persone (riconosce le persone, niente da registrare)</option></select></div>
@@ -698,10 +710,17 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
   </div>
 
   <div class="keys" id="keysLegend"></div>
-  <div class="foot"><span>GPverse OnAir · <span id="footVer">V4.9.0</span></span><span id="footInfo"></span></div>
+  <div class="foot"><span>GPverse OnAir · <span id="footVer">V5.0.0</span></span><span id="footInfo"></span></div>
 </div>
 
 <!-- Pausa / Re-take -->
+<div class="modal" id="preModal" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="preTitle" style="max-width:640px">
+    <h3 id="preTitle">PRIMA DI PARTIRE, CONTROLLA</h3>
+    <ul class="pre-list" id="preList"></ul>
+    <div class="row" style="margin-top:12px"><button id="preGo" class="main-act">● Registra lo stesso</button><button id="preNo">Sistemo prima</button><button id="preGrant" hidden>📁 Concedi la cartella</button><span class="sp"></span><label class="note"><input type="checkbox" id="preOff"> non controllare più</label></div>
+  </div>
+</div>
 <div class="modal" id="dicModal" hidden>
   <div class="sheet" role="dialog" aria-labelledby="dicTitle" style="max-width:760px">
     <h3><span id="dicTitle">COME STAI LEGGENDO</span> <span class="sp"></span><button class="x" data-close="dicModal">Chiudi</button></h3>
@@ -722,6 +741,11 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
     </div>
     <input type="range" id="holdRange" min="0" max="60" step="0.5" value="5" aria-label="Secondi da tagliare">
     <canvas class="wave" id="holdWave" width="1400" height="220" title="Clicca per ascoltare da quel punto"></canvas>
+    <div class="hold-vid" id="holdVid" hidden>
+      <figure><img id="holdSnap" alt="Inquadratura nel punto da cui riparti"><figcaption id="holdSnapCap">Com'eri dove riparti</figcaption></figure>
+      <figure><canvas id="holdLive"></canvas><figcaption>Adesso (in trasparenza: com'eri) — rimettiti in posizione</figcaption></figure>
+      <label class="note"><input type="checkbox" id="holdGhost" checked> Sovrapponi anche sull'anteprima mentre riparti</label>
+    </div>
     <div class="listen">
       <button id="lsBefore">▶ Ascolta prima del taglio</button>
       <button id="lsCut">▶ Ascolta la parte da tagliare</button>
@@ -793,7 +817,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
 <!-- Sessioni -->
 <div class="modal" id="sessModal" hidden>
   <div class="sheet" role="dialog" aria-labelledby="sessTitle">
-    <h3 id="sessTitle">SESSIONI <span class="sp"></span><button id="sessImport" title="Apri una sessione salvata da un altro dispositivo (file .onair)">⬆ Importa sessione</button><button class="x" data-close="sessModal">Chiudi</button></h3>
+    <h3 id="sessTitle">SESSIONI <span class="sp"></span><button id="sessImport" title="Apri una sessione salvata da un altro dispositivo (file .onair)">⬆ Importa sessione</button><button id="sessTrash" title="Sessioni eliminate negli ultimi 7 giorni: si possono ripristinare">🗑 Cestino</button><button class="x" data-close="sessModal">Chiudi</button></h3>
     <p class="note">Ogni registrazione resta salvata in questo browser: puoi rifare il mix e riesportarla quando vuoi.</p>
     <ul class="sess" id="sessList"></ul>
   </div>
@@ -885,6 +909,10 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
     <div class="laylist" id="layList"></div>
     <div class="row" id="layCols" hidden></div>
     <div class="row"><input id="layName" placeholder="Nome del nuovo set" aria-label="Nome del nuovo set" style="flex:1;min-width:0;background:#02040a;border:1px solid var(--line2);border-radius:8px;padding:8px 10px"><button id="laySave" class="main-act">Duplica con un nuovo nome</button></div>
+    <h3 style="font-size:13px">COPIA DI SICUREZZA</h3>
+    <p class="note" style="margin:0">A fine registrazione OnAir salva la sessione intera (voce, video, musiche usate) come file .onair in una cartella del computer: se il browser perde i dati o cancelli per errore, la riapri da Sessioni → «Importa sessione». Meglio una cartella sincronizzata (es. Google Drive) o un disco esterno.</p>
+    <div class="row"><button id="bkDirPick">📁 Scegli la cartella</button><select id="bkAuto" aria-label="Copia automatica"><option value="1">Copia automatica a fine registrazione</option><option value="0">Spenta</option></select></div>
+    <p class="note" id="bkDirInfo" style="margin:0"></p>
     <h3 style="font-size:13px">FINESTRE STACCATE (SECONDO MONITOR, TABLET)</h3>
     <p class="note" style="margin:0">Ogni pannello ha in alto un bottoncino <b>⧉</b>: lo stacchi in un'altra finestra, che sposti sull'altro schermo (anche un tablet collegato come monitor). Più pannelli possono stare nella stessa finestra. Esempio: la regia su un monitor laterale e il teleprompter a tutto schermo su quello davanti. Ogni set ricorda le sue finestre: «Set fisso» e «Set portatile» possono essere diversi. Le scorciatoie da tastiera funzionano da tutte le finestre.</p>
     <div id="dockList"></div>

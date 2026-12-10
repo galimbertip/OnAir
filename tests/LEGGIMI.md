@@ -15,6 +15,7 @@ node tretake_stream_pre.js 8779 fx/sott_lungo.mp3 "" 2 # re-take premuto durante
 node tretake_full.js 8779 follow      # re-take completo (anche: fixed, voice, 'follow dentro')
 node tgiro.js 8779                    # giro totale: registra, pausa, re-take, finestre, montaggio, esportazioni, trasferimento
 node tguard.js                        # protezioni: disco pieno, microfono scollegato, memoria, pulizia file
+node tnuove.js                        # novità 5.0: cestino, copia di sicurezza, anteprima re-take, punti da rivedere, controllo, durata, titoli capitoli
 node tstream.js                                       # brani lunghi letti dal file: pausa, ripresa, capitoli, esportazione
 ```
 `trepair.js` controlla la riparazione di una sessione registrata con la 4.8.0 (serve un profilo del browser con quella sessione).

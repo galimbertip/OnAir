@@ -4,9 +4,17 @@
  */
 'use strict';
 
-const APP = { name: 'GPverse OnAir', version: '4.9.0' };
+const APP = { name: 'GPverse OnAir', version: '5.0.0' };
 
 const CHANGELOG = [
+  { v: '5.0.0', date: '10/12/2026', title: 'Il tuo lavoro al sicuro, e qualche aiuto in più', items: [
+    'Cestino: «Elimina» non cancella più subito, la sessione va nel cestino (Sessioni → 🗑 Cestino) e si ripristina per 7 giorni; poi si svuota da sola.',
+    'Copia di sicurezza: scegli una cartella del PC (Impostazioni → Copia di sicurezza) e a fine registrazione la sessione intera viene salvata lì come .onair; nell\'elenco compare «💾 copia salvata».',
+    'Anteprima video al re-take: nel pannello vedi com\'eri inquadrato nel punto da cui riparti, sovrapposto in trasparenza a come sei adesso; ripartendo la sagoma resta sull\'anteprima durante il riascolto. Niente più salti di posizione nel video.',
+    'Punti da rivedere: premi X mentre registri quando sbagli ma vai avanti; nel montaggio trovi le bandierine 🚩 e un pulsante per andarci.',
+    'Controllo prima di partire: microfono muto o Bluetooth, videocamera, spazio, segnali nel testo senza file, permesso della copia di sicurezza. Compare solo se c\'è qualcosa che non va.',
+    'Durata stimata nel teleprompter (⏱ ~23 min; durante la registrazione «mancano ~12 min»), dalla tua velocità di lettura e dalle sigle/capitoli nel testo.',
+    'Capitoli YouTube con il titolo preso dal testo: la prima frase dopo [CAPITOLO].' ] },
   { v: '4.9.0', date: '10/12/2026', title: 'Protezioni per le registrazioni lunghe', items: [
     'Spazio esaurito: se il browser non riesce a salvare (disco o spazio del sito pieno) compare subito un avviso grande; prima falliva in silenzio e la registrazione restava solo in memoria. Prima di registrare controlla lo spazio libero e avvisa se basta per meno di un\'ora.',
     'Mentre registri lo schermo resta acceso e il PC non va in sospensione, anche se leggi senza toccare tastiera e mouse.',
@@ -801,9 +809,11 @@ function fmt(t, tenths = true) {
 function sessionName() {
   const d = new Date(); return 'Puntata ' + d.toLocaleDateString('it-IT') + ' ' + d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 }
-async function recStart() {
+async function recStart(force) {
   if (R.state !== 'idle') return;
-  GUARD.onRecStart();
+  // controllo prima di partire: compare solo se c'è qualcosa che non va
+  if (!force && S.settings.preflight !== false) { if (PRE.busy) return; PRE.busy = true; let issues = []; try { issues = await PRE.check(); } finally { PRE.busy = false; } if (R.state !== 'idle') return; if (issues.length) { PRE.show(issues); return; } }
+  GUARD.onRecStart(); SNAP.reset();
   HELP.onRecStart();
   if (!E.micOk) { toast('Microfono non disponibile: controlla il permesso nel browser o scegline un altro in Impostazioni'); return; }
   const id = 's' + Date.now();
@@ -859,6 +869,8 @@ async function commitHold() {
   const nS = Math.max(0, Math.round(R.len - N * E.sr));
   const Tq = nS / E.sr;
   $('holdModal').hidden = true;
+  if (R.session.marks) R.session.marks = R.session.marks.filter(m => m.t <= Tq);
+  { const x = CAM.ok && SNAP.at(Tq); SNAP.trim(Tq); if (x && $('holdGhost').checked) { SNAP.ghost(x.url); SNAP.ghostUntil = performance.now() + (S.settings.preroll || 0) * 1000 + 2500; } }
   await truncateVoice(nS);
   await V.truncate(Tq);
   if (N > 0) R.session.retakes++;
@@ -931,9 +943,10 @@ async function recFinish() {
   await V.stop();
   for (const s of R.session.segs) { if (s.tEnd == null || s.tEnd > R.len / E.sr) s.tEnd = R.len / E.sr; delete s.byHold; }
   clearInterval(R.autosave);
-  R.session.status = 'done'; GUARD.wake(false);
-  if (TP.mode === 'follow' || TP.wantFollow) { const d = DIC.summary(); if (d) R.session.diction = d; }
+  R.session.status = 'done'; GUARD.wake(false); SNAP.reset();
+  if (TP.mode === 'follow' || TP.wantFollow) { const d = DIC.summary(); if (d) { R.session.diction = d; ETA.learn(d.wpm); } }
   await persistSession();
+  BACKUP.save(R.session); // copia di sicurezza nella cartella scelta (in sottofondo)
   const sid = R.session.id;
   R.session = null; R.state = 'idle'; R.fromFrame = Infinity;
   E.loops = {}; E.next = {}; // la prossima puntata riparte da capo
@@ -942,6 +955,40 @@ async function recFinish() {
   renderAll();
   openSessions(sid);
 }
+
+/* ------------------------------------------------------------- Anteprima video al re-take
+   Durante la registrazione ogni mezzo secondo si tiene una fotina piccola dell'inquadratura (ultimi 70 s, ~2 MB).
+   Al re-take (e in pausa) si vede com'eri nel punto da cui riparti, sovrapposto a come sei adesso: ti rimetti in posizione
+   e il video non «salta». La sovrapposizione resta sull'anteprima anche durante il riascolto prima di ripartire. */
+const SNAP = {
+  list: [], last: 0, busy: false, W: 320, H: 180,
+  src() { return OUT.pass ? CAM.canvas : OUT.cv; },
+  reset() { this.list.forEach(x => URL.revokeObjectURL(x.url)); this.list = []; this.last = 0; this.ghost(null); },
+  tick() {
+    if (R.state !== 'rec' || !CAM.ok || this.busy) return; const n = performance.now(); if (n - this.last < 500) return; this.last = n;
+    const src = this.src(); if (!src || !src.width) return;
+    const c = this.cv || (this.cv = document.createElement('canvas')); c.width = this.W; c.height = Math.round(this.W * src.height / src.width);
+    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); const t = R.len / E.sr; this.busy = true;
+    c.toBlob(b => { this.busy = false; if (!b) return; this.list.push({ t, url: URL.createObjectURL(b) }); while (this.list.length && this.list[0].t < t - 70) URL.revokeObjectURL(this.list.shift().url); }, 'image/jpeg', 0.7);
+  },
+  at(t) { let best = null; for (const x of this.list) if (x.t <= t + 0.25) best = x; return best || this.list[0] || null; },
+  trim(Tq) { this.list = this.list.filter(x => { if (x.t > Tq + 0.5) { URL.revokeObjectURL(x.url); return false; } return true; }); },
+  /* nel pannello del re-take */
+  show() {
+    const box = $('holdVid'); if (!box) return; const T = R.len / E.sr, Tq = T - (R.holdMode === 'retake' ? R.holdN : 0), x = this.at(Tq);
+    box.hidden = !x || R.holdMode === 'end' || !CAM.ok; if (box.hidden) return;
+    if (this.img !== x.url) { this.img = x.url; $('holdSnap').src = x.url; this.snapImg = null; const im = new Image(); im.onload = () => { this.snapImg = im; }; im.src = x.url; }
+    $('holdSnapCap').textContent = `Com'eri a ${fmt(Tq, false)}, dove riparti`;
+  },
+  drawLive() {
+    const c = $('holdLive'); if (!c || $('holdVid').hidden || $('holdModal').hidden) return; const n = performance.now(); if (n - (this.lt || 0) < 60) return; this.lt = n;
+    const src = this.src(); if (!src || !src.width) return; c.width = this.W; c.height = Math.round(this.W * src.height / src.width);
+    const g = c.getContext('2d'); g.drawImage(src, 0, 0, c.width, c.height);
+    if (this.snapImg && $('holdGhost').checked) { g.globalAlpha = 0.45; g.drawImage(this.snapImg, 0, 0, c.width, c.height); g.globalAlpha = 1; }
+  },
+  /* sull'anteprima della regia, durante il riascolto prima di ripartire */
+  ghost(url) { const el = $('vGhost'); if (!el) return; if (!url) { el.hidden = true; el.removeAttribute('src'); return; } el.src = url; el.hidden = false; }
+};
 
 /* ------------------------------------------------------------- Pannello pausa / re-take */
 let LS = null; // ascolto in corso nel pannello
@@ -966,6 +1013,7 @@ function updateHold() {
   const P = Math.min(S.settings.preroll, T - R.holdN);
   $('holdPre').textContent = P > 0 ? `Prima di ripartire senti gli ultimi ${P % 1 ? P.toFixed(1) : P} s` : 'Si riparte subito';
   $('lsCut').disabled = R.holdN <= 0;
+  SNAP.show();
 }
 let waveCache = null;
 async function drawHoldWave() {
@@ -1053,8 +1101,8 @@ async function readVoiceOut(sess, oa, ob, cache) {
 }
 /* Operazioni di montaggio (tempo finale, in secondi) */
 const EDIT = {
-  snap(sess) { return JSON.stringify({ segs: sess.segs, vmap: sess.vmap || null, vmutes: sess.vmutes || [], chapters: sess.chapters || null, outLen: sess.outLen ?? null }); },
-  restore(sess, j) { const o = JSON.parse(j); sess.segs = o.segs; sess.vmap = o.vmap; sess.vmutes = o.vmutes; sess.chapters = o.chapters; if (o.outLen == null) delete sess.outLen; else sess.outLen = o.outLen; },
+  snap(sess) { return JSON.stringify({ segs: sess.segs, vmap: sess.vmap || null, vmutes: sess.vmutes || [], chapters: sess.chapters || null, marks: sess.marks || null, outLen: sess.outLen ?? null }); },
+  restore(sess, j) { const o = JSON.parse(j); sess.segs = o.segs; sess.vmap = o.vmap; sess.vmutes = o.vmutes; sess.chapters = o.chapters; if (o.marks) sess.marks = o.marks; if (o.outLen == null) delete sess.outLen; else sess.outLen = o.outLen; },
   cut(sess, a, b) {
     const D = sessDur(sess); a = Math.max(0, a); b = Math.min(D, b); const L = b - a; if (L <= 0.01) return;
     const map = []; for (const p of vmapOf(sess)) {
@@ -1074,6 +1122,7 @@ const EDIT = {
     const mutes = []; for (const m of sess.vmutes || []) { if (m.b <= a) mutes.push(m); else if (m.a >= b) mutes.push({ a: m.a - L, b: m.b - L }); else { const na = Math.min(m.a, a), nb = m.b > b ? m.b - L : a; if (nb > na) mutes.push({ a: na, b: nb }); } }
     sess.vmutes = mutes;
     if (sess.chapters) { const seen = new Set(); sess.chapters = sess.chapters.map(c => ({ ...c, t: c.t >= b ? Math.round(c.t - L) : c.t > a ? Math.floor(a) : c.t })).filter(c => { if (seen.has(c.t)) return false; seen.add(c.t); return true; }); }
+    if (sess.marks) sess.marks = sess.marks.filter(m => m.t <= a || m.t >= b).map(m => m.t >= b ? { ...m, t: m.t - L } : m); // un segno dentro il pezzo tagliato sparisce (il punto è stato tolto)
     sess.outLen = D - L;
   },
   mute(sess, a, b) {
@@ -2675,6 +2724,14 @@ const TP = {
       }
     }
   },
+  /* titolo del capitolo per YouTube: la prima frase del testo dopo il segnale [CAPITOLO] (max ~60 caratteri) */
+  titleAfter(c) {
+    let t = '', node = c; const W = VF.words.length ? VF.words : null;
+    const words = [...this.el.querySelectorAll('.w, .cue')]; const i = words.indexOf(c);
+    for (let k = i + 1; k < words.length; k++) { const el = words[k]; if (el.classList.contains('cue')) break; const w = el.textContent; t += (t ? ' ' : '') + w; if (/[.!?:;]$/.test(w) || t.length > 60) break; }
+    t = t.replace(/[.!?:;,]+$/, '').trim(); if (t.length > 64) t = t.slice(0, 61).replace(/\s+\S*$/, '') + '…'; return t;
+  },
+  tagTitle(c, ch) { if (!isRec() || !R.session) return; const v = E.voices[ch]; const title = this.titleAfter(c); if (v && v.seg && title) v.seg.title = title; },
   fire(c) {
     // ogni segnale parte una volta sola: muovendo il testo con frecce o rotellina non riparte (solo un re-take che torna prima lo riattiva)
     if (c.dataset.done === '1') return; c.dataset.done = '1'; if (isRec()) c.dataset.ft = tlAt(now()).toFixed(3); // quando è partito (per il re-take)
@@ -2689,8 +2746,8 @@ const TP = {
     else {
       const stop = /^STOP /.test(k), cat = userCats().find(x => cueWord(x) === k.replace(/^STOP /, '')); if (!cat) return;
       if (stop) catStop(cat.id);
-      else if (cat.type === 'single') singlePlay(cat.id);
-      else if (cat.type === 'list') listPlay(cat.id, n ? n - 1 : (E.next[cat.id] || 0));
+      else if (cat.type === 'single') { singlePlay(cat.id); if (cat.chap) this.tagTitle(c, cat.id); }
+      else if (cat.type === 'list') { listPlay(cat.id, n ? n - 1 : (E.next[cat.id] || 0)); if (cat.chap) this.tagTitle(c, cat.id); }
       else if (singlePlaying()) { this.pendingLoops.add(cat.id); toast(cat.name + ': parte quando la sigla è finita'); }
       else if (['paused', 'stopped'].includes(loopSt(cat.id).status)) loopToggle(cat.id);
     }
@@ -3053,6 +3110,8 @@ function frameWork(t) {
   const wn = performance.now(); PERF.work += wn - w0; if (!PERF.t0) PERF.t0 = wn;
   if (wn - PERF.t0 >= 2000) { PERF.pct = PERF.work / (wn - PERF.t0) * 100; PERF.work = 0; PERF.t0 = wn; const el = $('perfInfo'); if (el && !$('setModal').hidden) el.textContent = `Lavoro dell'app in questo momento: ${PERF.pct.toFixed(0)}% del tempo del processore principale` + (PERF.pct > 50 ? ' · è tanto: prova la modalità leggera o il video a 540p' : PERF.pct > 25 ? ' · nella norma' : ' · leggero'); }
   if (E.ctx && t - (CARD.t || 0) > 250) { CARD.t = t; CARD.update(); }
+  SNAP.tick(); if (R.state === 'hold') SNAP.drawLive(); ETA.update();
+  if (SNAP.ghostUntil && R.state === 'rec' && performance.now() > SNAP.ghostUntil) { SNAP.ghostUntil = 0; SNAP.ghost(null); }
 }
 
 /* Sessioni */
@@ -3060,17 +3119,18 @@ let PV = null; // anteprima aperta
 async function openSessions(selId) {
   $('sessModal').hidden = false;
   const list = $('sessList'); list.replaceChildren();
-  const all = (await DB.all('sessions')).sort((a, b) => b.created - a.created);
+  const every = (await DB.all('sessions')).sort((a, b) => b.created - a.created), all = every.filter(s => !s.trashed);
+  TRASH.renderBtn(every.filter(s => s.trashed).length);
   if (!all.length) { const e = document.createElement('li'); e.innerHTML = '<span class="note">Ancora nessuna registrazione. Premi Spazio per iniziare la prima.</span>'; list.append(e); return; }
   for (const s of all) {
     if (R.session && s.id === R.session.id) continue;
     s.mix = normMix(s.mix, catsOf(s));
     if (!s.contFixed && /^4\.8\.0$/.test(s.appVersion || '') && fixContSegs(s)) DB.put('sessions', s.id, s);
-    const el = document.createElement('li'); if (s.id === selId) el.classList.add('sel');
+    const el = document.createElement('li'); el.dataset.sid = s.id; if (s.id === selId) el.classList.add('sel');
     const dur = sessDur(s);
     const missing = [...new Set(s.segs.map(g => g.fileId))].filter(id => !S.names.has(id));
     el.innerHTML = `<div class="row"><input aria-label="Nome sessione" style="flex:1;min-width:0"><button class="go-mix main-act">Ascolta, mixa ed esporta</button><button class="xfer" title="Salva la sessione in un file .onair per aprirla su un altro dispositivo">⬇ Trasferisci</button><button class="del danger">Elimina</button></div>
-      <div class="meta"><span>${new Date(s.created).toLocaleString('it-IT')}</span><span>${fmt(dur, false)}</span><span>re-take: ${s.retakes}</span><span>${s.video && s.video.nGroups ? 'audio + video ' + s.video.h + 'p' : 'solo audio'}</span><span>${s.status === 'done' ? 'completa' : 'interrotta (recuperata)'}</span>${s.diction ? `<button type="button" class="dicbtn" data-dic="${s.id}" title="Resoconto della pronuncia di questa puntata">🎙 chiarezza ${s.diction.clarity}%${s.diction.wpm ? ' · ' + s.diction.wpm + ' p/min' : ''}</button>` : ''}</div>
+      <div class="meta"><span>${new Date(s.created).toLocaleString('it-IT')}</span><span>${fmt(dur, false)}</span><span>re-take: ${s.retakes}</span><span>${s.video && s.video.nGroups ? 'audio + video ' + s.video.h + 'p' : 'solo audio'}</span><span>${s.status === 'done' ? 'completa' : 'interrotta (recuperata)'}</span>${(s.marks || []).length ? `<span title="Punti segnati col tasto X: li trovi nel montaggio">🚩 ${s.marks.length} da rivedere</span>` : ''}${s.backupAt ? `<span class="bkok" title="${(s.backupName || '').replace(/"/g, '')}">💾 copia salvata</span>` : ''}${s.diction ? `<button type="button" class="dicbtn" data-dic="${s.id}" title="Resoconto della pronuncia di questa puntata">🎙 chiarezza ${s.diction.clarity}%${s.diction.wpm ? ' · ' + s.diction.wpm + ' p/min' : ''}</button>` : ''}</div>
       ${missing.length ? `<span class="note">Attenzione: ${missing.length} file musicali non sono più nella libreria e mancheranno nel mix.</span>` : ''}
       <div class="exp" hidden></div>`;
     const db = el.querySelector('.dicbtn'); if (db) db.addEventListener('click', () => DIC.show(s.diction, 'PRONUNCIA · ' + (s.name || 'puntata').toUpperCase()));
@@ -3078,9 +3138,9 @@ async function openSessions(selId) {
     inp.addEventListener('change', async () => { s.name = inp.value.trim() || s.name; await DB.put('sessions', s.id, s); });
     const del = el.querySelector('.del'); let armed = false;
     del.addEventListener('click', async () => {
-      if (!armed) { armed = true; del.textContent = 'Conferma eliminazione'; setTimeout(() => { armed = false; del.textContent = 'Elimina'; }, 4000); return; }
+      // non si cancella subito: va nel cestino per 7 giorni (Sessioni → 🗑 Cestino → Ripristina)
       if (PV && PV.sess.id === s.id) { PV.destroy(); PV = null; }
-      await DB.delRange('chunks', ckey(s.id, 0), ckey(s.id, 9999999)); await DB.delRange('chunks', s.id + ':v:', s.id + ':v:~'); await DB.del('sessions', s.id); el.remove(); toast('Sessione eliminata');
+      s.trashed = Date.now(); await DB.put('sessions', s.id, s); el.remove(); TRASH.renderBtn(); toast('Sessione spostata nel cestino: la recuperi per 7 giorni da «🗑 Cestino»', 5000);
     });
     el.querySelector('.go-mix').addEventListener('click', () => openExport(el, s));
     el.querySelector('.xfer').addEventListener('click', (ev) => exportSessionFile(s, ev.currentTarget));
@@ -3241,6 +3301,14 @@ async function importStudio(file) {
     msg.textContent = 'Studio caricato: riavvio OnAir…'; toast('Studio caricato: riavvio OnAir');
     setTimeout(() => location.reload(), 1200);
   } catch (e) { console.error(e); msg.textContent = 'Non riesco a caricare lo studio: ' + e.message; }
+}
+async function buildSessionBlob(s) {
+    const items = [{ store: 'sessions', key: s.id, value: s }];
+    const nA = Math.ceil(s.len / s.sr) + 1;
+    for (let i = 0; i <= nA; i++) { const c = await DB.get('chunks', ckey(s.id, i)); if (c) items.push({ store: 'chunks', key: ckey(s.id, i), value: c }); }
+    if (s.video) for (let i = 0; i < (s.video.nGroups || 0); i++) { const g = await DB.get('chunks', vkey(s.id, i)); if (g) items.push({ store: 'chunks', key: vkey(s.id, i), value: g }); }
+    for (const id of new Set(s.segs.map(g => g.fileId))) { const f = await DB.get('files', id); if (f) items.push({ store: 'files', key: id, value: f }); }
+    return PACK.build('session', items, s.name);
 }
 async function exportSessionFile(s, btn) {
   const old = btn.textContent; btn.disabled = true; btn.textContent = 'Preparo…';
@@ -3435,6 +3503,8 @@ const ED = {
     } else {
       info('Clicca per spostare il cursore · trascina sulla voce o sul righello per selezionare un tratto · trascina i blocchi per spostarli, i bordi per accorciarli · rotellina per scorrere, Ctrl+rotellina per lo zoom.');
       const r = row(); r.append(btn('✂ Dividi blocco al cursore (S)', () => this.splitSeg()), btn('🏁 Capitolo al cursore (C)', () => this.addChapter()));
+      const mk = (s.marks || []).slice().sort((a, b) => a.t - b.t);
+      if (mk.length) { info(`🚩 ${mk.length} punt${mk.length === 1 ? 'o' : 'i'} da rivedere (segnati col tasto X): clic per andarci`); const r2 = row(); for (const m of mk) r2.append(btn('🚩 ' + fmt(m.t, false), () => { this.ph = Math.max(0, m.t - 2); this.x0 = Math.max(0, m.t - (this.W - this.HW) / this.pps / 3); this.clampX && this.clampX(); this.syncScroll && this.syncScroll(); this.dirty = true; if (PV) PV.play(this.ph); })); }
     }
     $('edUndo').disabled = !this.undo.length; $('edRedo').disabled = !this.redo.length;
     $('edLen').textContent = 'durata ' + fmt(this.dur(), false) + (isIdentity(s) && !(s.vmutes || []).length ? '' : ' · montata');
@@ -3476,6 +3546,8 @@ const ED = {
       g.fillStyle = c === this.selChap ? '#ffffff' : (C[(catsOf(s).find(x => x.chap) || {}).id] || '#38ff7a'); g.beginPath(); g.moveTo(x, RH - 15); g.lineTo(x + 11, RH - 10); g.lineTo(x, RH - 5); g.closePath(); g.fill(); g.fillRect(x, RH - 15, 1.5, H - RH + 15);
       g.font = '600 10px "Exo 2", sans-serif'; g.textBaseline = 'middle'; g.fillText(c.title.slice(0, 22), x + 13, RH - 10);
     }
+    // punti da rivedere (tasto X durante la registrazione)
+    for (const m of s.marks || []) { const x = this.tToX(m.t); if (x < HW - 2 || x > W) continue; g.fillStyle = 'rgba(255,170,40,.55)'; g.fillRect(x, RH, 1, H - RH); g.fillStyle = '#ffaa28'; g.fillRect(x, 3, 2, RH - 6); g.beginPath(); g.moveTo(x + 2, 3); g.lineTo(x + 12, 6); g.lineTo(x + 2, 10); g.closePath(); g.fill(); }
     // fine e cursore
     const xe = this.tToX(D); if (xe < W) { g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(xe, RH, W - xe, H - RH); }
     const xp = this.tToX(this.ph); if (xp >= HW) { g.fillStyle = '#ffffff'; g.fillRect(xp - 1, 0, 2, H); g.beginPath(); g.moveTo(xp - 6, 0); g.lineTo(xp + 6, 0); g.lineTo(xp, 8); g.fill(); }
@@ -3616,7 +3688,7 @@ function autoChapters(s) {
   const caps = s.segs.filter(g => chapCh.includes(g.ch) && !g.cont && g.off < 0.5).sort((a, b) => a.tStart - b.tStart);
   for (const g of caps) {
     n++; const raw = (s.names && s.names[g.fileId]) || S.names.get(g.fileId) || '';
-    const title = yt.chName === 'num' || !raw ? `Capitolo ${n}` : raw.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+    const title = yt.chName === 'num' ? `Capitolo ${n}` : g.title ? g.title : !raw ? `Capitolo ${n}` : raw.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim(); // titolo dal testo dopo [CAPITOLO], se c'è
     const t = Math.floor(g.tStart);
     if (t < 10) list[0].title = title; else list.push({ t, title }); // uno stacchetto nei primi 10 s dà il nome al capitolo iniziale
   }
@@ -3652,7 +3724,7 @@ function openChangelog() {
 
 /* Impostazioni */
 async function openSettings() {
-  LAY.renderSettings(); DOCK.renderSettings();
+  LAY.renderSettings(); DOCK.renderSettings(); BACKUP.render();
   $('setRetake').value = S.settings.retakeSec; $('setPre').value = S.settings.preroll; $('setNs').value = S.settings.ns ? '1' : '0';
   $('setModal').hidden = false;
 }
@@ -3852,7 +3924,7 @@ const LAY = {
 const ACTIONS_BASE = [
   ['rec', 'Registra / pausa / riprendi', ' '], ['retake', 'Re-take', 'r'], ['tpRun', 'Teleprompter: avvia / ferma', 'p'], ['tpShow', 'Teleprompter: mostra / nascondi', 't'],
   ['tpBack', 'Teleprompter: testo indietro', 'ArrowUp'], ['tpFwd', 'Teleprompter: testo avanti', 'ArrowDown'],
-  ['tpUp', 'Teleprompter: più veloce', 'Shift+ArrowUp'], ['tpDown', 'Teleprompter: più lento', 'Shift+ArrowDown'], ['video', 'Video sì / no', 'v'], ['sub', 'Animazione «Iscriviti»', 'i'], ['tpMode', 'Teleprompter: come scorre', 'm'], ['help', 'Specchietto delle scorciatoie', 'h']
+  ['tpUp', 'Teleprompter: più veloce', 'Shift+ArrowUp'], ['tpDown', 'Teleprompter: più lento', 'Shift+ArrowDown'], ['video', 'Video sì / no', 'v'], ['sub', 'Animazione «Iscriviti»', 'i'], ['tpMode', 'Teleprompter: come scorre', 'm'], ['mark', '🚩 Segna un punto da rivedere', 'x'], ['help', 'Specchietto delle scorciatoie', 'h']
 ];
 let ACTIONS = [], DEF_KEYS = {};
 /* Le azioni delle categorie (una per categoria) si aggiungono a quelle fisse */
@@ -4137,6 +4209,129 @@ const CARD = {
   }
 };
 
+/* ------------------------------------------------ Copia di sicurezza: a fine registrazione la sessione (.onair) va anche
+   in una cartella del PC scelta da te, così non dipende solo dal browser */
+const BACKUP = {
+  dir: null, busy: false,
+  ok() { return 'showDirectoryPicker' in window; },
+  async load() { try { this.dir = (await DB.get('state', 'backupDir')) || null; } catch (e) { this.dir = null; } this.render(); },
+  async choose() {
+    try { const h = await window.showDirectoryPicker({ id: 'onair-backup', mode: 'readwrite' }); this.dir = h; await DB.put('state', 'backupDir', h); S.settings.backupOn = true; saveSettings(); toast('Le copie di sicurezza andranno nella cartella «' + h.name + '»'); }
+    catch (e) { if (e.name !== 'AbortError') toast('Non riesco a usare quella cartella: ' + e.message); }
+    this.render();
+  },
+  /* il permesso sulla cartella va richiesto con un clic: lo si chiede quando entri in studio */
+  async perm(ask) { if (!this.dir) return false; const o = { mode: 'readwrite' }; try { let st = await this.dir.queryPermission(o); if (st === 'prompt' && ask) st = await this.dir.requestPermission(o); return st === 'granted'; } catch (e) { return false; } },
+  async save(s, manual) {
+    if (!s || (!manual && S.settings.backupOn === false) || !this.dir) return false;
+    if (!(await this.perm(!!manual))) { toast('Copia di sicurezza non fatta: il browser chiede di nuovo il permesso sulla cartella (Impostazioni → Copia di sicurezza)', 7000); return false; }
+    this.busy = true; this.render();
+    try {
+      const blob = await buildSessionBlob(s), d = new Date(s.created);
+      const pad = (x) => String(x).padStart(2, '0'), stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}.${pad(d.getMinutes())}`;
+      const name = `${(s.name || 'puntata').replace(/[\\/:*?"<>|]+/g, '-')} (${stamp}).onair`;
+      const fh = await this.dir.getFileHandle(name, { create: true }), wr = await fh.createWritable(); await wr.write(blob); await wr.close();
+      s.backupAt = Date.now(); s.backupName = name; const cur = await DB.get('sessions', s.id); if (cur) { cur.backupAt = s.backupAt; cur.backupName = name; await DB.put('sessions', s.id, cur); }
+      const meta = document.querySelector(`#sessList li[data-sid="${s.id}"] .meta`); if (meta && !meta.querySelector('.bkok')) { const sp = document.createElement('span'); sp.className = 'bkok'; sp.title = name; sp.textContent = '💾 copia salvata'; meta.append(sp); }
+      toast(`💾 Copia di sicurezza salvata: «${name}» (${(blob.size / 1048576).toFixed(0)} MB)`, 5000); return true;
+    } catch (e) { console.error(e); toast('Copia di sicurezza non riuscita: ' + e.message, 7000); return false; }
+    finally { this.busy = false; this.render(); }
+  },
+  render() {
+    const t = $('bkDirInfo'); if (!t) return;
+    if (!this.ok()) { t.textContent = 'Questo browser non permette di scrivere in una cartella (serve Chrome o Edge sul computer). Usa «⬇ Trasferisci» nelle sessioni.'; $('bkDirPick').disabled = true; return; }
+    t.textContent = this.dir ? `Cartella: «${this.dir.name}»${S.settings.backupOn === false ? ' · copie automatiche spente' : ' · copia automatica a fine registrazione'}${this.busy ? ' · sto salvando…' : ''}` : 'Nessuna cartella scelta: le sessioni stanno solo nel browser.';
+    $('bkAuto').value = S.settings.backupOn === false ? '0' : '1'; $('bkAuto').disabled = !this.dir;
+  }
+};
+
+/* ------------------------------------------------ Controllo prima di partire (dieci secondi risparmiati, due ore salvate) */
+const PRE = {
+  busy: false,
+  async level(ms = 350) { if (!E.micAn) return -120; const d = new Float32Array(E.micAn.fftSize); let pk = 0; const t0 = performance.now(); while (performance.now() - t0 < ms) { E.micAn.getFloatTimeDomainData(d); for (const x of d) pk = Math.max(pk, Math.abs(x)); await new Promise(r => setTimeout(r, 40)); } return pk > 0 ? 20 * Math.log10(pk) : -120; },
+  async check() {
+    const out = [], add = (icon, txt) => out.push({ icon, txt });
+    if (!E.micOk) add('🎙', 'Il microfono non è disponibile: sceglilo in «Dispositivi».');
+    else {
+      const lv = await this.level(); if (lv < -65) add('🎙', 'Dal microfono non arriva quasi niente: è spento, muto o è quello sbagliato? (controlla in «Dispositivi»)');
+      const lab = ((E.micStream && E.micStream.getAudioTracks()[0] || {}).label || '');
+      if (/bluetooth|hands-?free|hfp|headset|airpods|buds/i.test(lab)) add('🎧', `Il microfono è una cuffia Bluetooth («${lab}»): la voce esce metallica. Se puoi usa il microfono del PC o uno USB e tieni la cuffia solo per ascoltare.`);
+    }
+    if (S.settings.video && S.settings.video.on && !CAM.ok) add('📷', 'La registrazione video è accesa ma la videocamera non è pronta.');
+    const sp = await GUARD.space(); if (sp && sp.quota) { const need = (S.settings.video && S.settings.video.on) ? 2.5e9 : 0.5e9; if (sp.free < need) add('💾', `Spazio libero per le registrazioni: ${(sp.free / 1e9).toFixed(1)} GB, basta per meno di un'ora. Elimina le sessioni già esportate.`); }
+    // segnali nel testo senza file caricato
+    const miss = new Set(); for (const c of TP.cues || []) { const k = (c.dataset.cue || '').replace(/^STOP /, ''); const cat = userCats().find(x => cueWord(x) === k); if (cat && !(cat.type === 'single' ? dk(cat.id) : dkList(cat.id).length)) miss.add(cat.name); }
+    if (miss.size) add('🎵', `Nel testo ci sono segnali senza file caricato: ${[...miss].join(', ')}. Partiranno a vuoto.`);
+    if (TP.mode === 'follow' && !(window.SpeechRecognition || window.webkitSpeechRecognition)) add('📝', '«Segue le parole» non è disponibile in questo browser: il testo scorrerà quando parli.');
+    if (BACKUP.dir && S.settings.backupOn !== false && !(await BACKUP.perm(false))) add('💾', 'La copia di sicurezza non ha il permesso sulla cartella: premi «Concedi» qui sotto, oppure riaprilo da Impostazioni.');
+    return out;
+  },
+  show(issues) {
+    const m = $('preModal'), box = $('preList'); box.replaceChildren();
+    for (const x of issues) { const li = document.createElement('li'); li.innerHTML = `<span>${x.icon}</span><span></span>`; li.lastChild.textContent = x.txt; box.append(li); }
+    $('preGrant').hidden = !issues.some(x => /copia di sicurezza/.test(x.txt));
+    m.hidden = false; $('preGo').focus();
+  }
+};
+
+/* ------------------------------------------------ Durata stimata: parole del testo alla tua velocità di lettura + sigle e capitoli */
+const ETA = {
+  t: 0,
+  wpm() { return S.settings.wpmAvg || 150; }, // impara dalle puntate lette con «Segue le parole»
+  audio(fromDone) { // secondi di sigle/capitoli richiamati dai segnali (i sottofondi suonano sotto la voce: non contano)
+    let sec = 0; const nxt = {};
+    for (const c of TP.cues || []) {
+      const k = c.dataset.cue || ''; if (/^STOP /.test(k)) continue; const cat = userCats().find(x => cueWord(x) === k); if (!cat || cat.type === 'loop') continue;
+      let id = null; if (cat.type === 'single') id = dk(cat.id); else { const L = dkList(cat.id), n = +c.dataset.n; const i = n ? n - 1 : (nxt[cat.id] = (nxt[cat.id] ?? -1) + 1); id = L[i]; }
+      if (fromDone && c.dataset.done === '1') continue;
+      const d = id ? (E.durs.get(id) || (E.buffers.get(id) || {}).duration || 0) : 0; sec += d;
+    }
+    return sec;
+  },
+  wordsLeft() { const W = VF.words; if (!W.length) return 0; if (TP.mode === 'follow' && VF.pos) return W.length - VF.pos;
+    const y = TP.view.scrollTop + TP.lineY(); let lo = 0, hi = W.length; while (lo < hi) { const m = (lo + hi) >> 1; if (W[m].el.offsetTop < y) lo = m + 1; else hi = m; } return W.length - lo; },
+  update(force) {
+    const el = $('ptEta'); if (!el || !TP.view) return; const n = performance.now(); if (!force && n - this.t < 1000) return; this.t = n;
+    const W = VF.words.length; if (!W) { el.textContent = '⏱ —'; return; }
+    const rec = R.state !== 'idle', words = rec ? this.wordsLeft() : W, speak = words / this.wpm() * 60 * 1.12, aud = this.audio(rec), tot = speak + aud;
+    const m = Math.max(1, Math.round(tot / 60)); el.textContent = rec ? `⏱ mancano ~${m} min` : `⏱ ~${m} min`; el.classList.toggle('rec', rec);
+    el.title = `Stima: ${words} parole a ~${this.wpm()} parole al minuto (più le pause) = ${Math.round(speak / 60)} min, più ${Math.round(aud / 60)} min di sigle e capitoli dai segnali nel testo.` + (S.settings.wpmAvg ? ' La velocità è la tua, misurata nelle puntate lette con «Segue le parole».' : ' Velocità media: si adatta alla tua leggendo con «Segue le parole».');
+  },
+  learn(wpm) { if (!wpm || wpm < 60 || wpm > 260) return; S.settings.wpmAvg = Math.round(S.settings.wpmAvg ? S.settings.wpmAvg * 0.7 + wpm * 0.3 : wpm); saveSettings(); }
+};
+
+/* ------------------------------------------------ Punti da rivedere: tasto X mentre registri (sbagli ma vai avanti senza re-take) */
+const MARK = {
+  add() {
+    if (!R.session || !(R.state === 'rec' || R.state === 'preroll')) { toast('🚩 Il segno «da rivedere» si mette mentre registri'); return; }
+    const t = +tlAt(now()).toFixed(2); (R.session.marks = R.session.marks || []).push({ t });
+    toast(`🚩 Segnato da rivedere a ${fmt(t, false)} (lo ritrovi nel montaggio)`); const el = $('vRec'); if (el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 700); }
+  }
+};
+
+/* ------------------------------------------------ Cestino delle sessioni: «Elimina» sposta qui, si recupera per 7 giorni */
+const TRASH = {
+  DAYS: 7,
+  async purge(s) { await DB.delRange('chunks', ckey(s.id, 0), ckey(s.id, 9999999)); await DB.delRange('chunks', s.id + ':v:', s.id + ':v:~'); await DB.del('sessions', s.id); },
+  async autoPurge() { const lim = Date.now() - this.DAYS * 864e5; for (const s of await DB.all('sessions')) if (s.trashed && s.trashed < lim) await this.purge(s); },
+  async renderBtn(n) { const b = $('sessTrash'); if (!b) return; if (n == null) n = (await DB.all('sessions')).filter(s => s.trashed).length; b.textContent = '🗑 Cestino' + (n ? ` (${n})` : ''); b.disabled = !n; },
+  async open() {
+    const list = $('sessList'); list.replaceChildren();
+    const items = (await DB.all('sessions')).filter(s => s.trashed).sort((a, b) => b.trashed - a.trashed);
+    const head = document.createElement('li'); head.innerHTML = '<div class="row"><b style="flex:1">🗑 CESTINO</b><span class="note">si svuota da solo dopo 7 giorni</span><button class="back">← Torna alle sessioni</button></div>'; head.querySelector('.back').addEventListener('click', () => openSessions()); list.append(head);
+    if (!items.length) { const e = document.createElement('li'); e.innerHTML = '<span class="note">Il cestino è vuoto.</span>'; list.append(e); }
+    for (const s of items) {
+      const left = Math.max(0, Math.ceil((s.trashed + this.DAYS * 864e5 - Date.now()) / 864e5)), el = document.createElement('li');
+      el.innerHTML = `<div class="row"><span style="flex:1"><b></b> <span class="note">· ${fmt(sessDur(s), false)} · eliminata il ${new Date(s.trashed).toLocaleString('it-IT')} · ancora ${left} giorn${left === 1 ? 'o' : 'i'}</span></span><button class="res main-act">↩ Ripristina</button><button class="gone danger">Elimina per sempre</button></div>`;
+      el.querySelector('b').textContent = s.name;
+      el.querySelector('.res').addEventListener('click', async () => { delete s.trashed; await DB.put('sessions', s.id, s); toast('Sessione ripristinata: «' + s.name + '»'); this.open(); this.renderBtn(); });
+      const g = el.querySelector('.gone'); let armed = false;
+      g.addEventListener('click', async () => { if (!armed) { armed = true; g.textContent = 'Sicuro? Non si recupera più'; setTimeout(() => { armed = false; g.textContent = 'Elimina per sempre'; }, 4000); return; } await this.purge(s); toast('Sessione eliminata per sempre'); this.open(); this.renderBtn(); });
+      list.append(el);
+    }
+  }
+};
+
 /* ------------------------------------------------ Protezioni durante la registrazione
    - spazio: avviso se un salvataggio fallisce (prima falliva in silenzio e la registrazione restava solo in memoria) e controllo prima di partire
    - schermo: resta acceso e il PC non va in sospensione mentre registri (anche se leggi senza toccare niente)
@@ -4213,6 +4408,7 @@ function onKeyMain(e) {
   else if (act === 'tpRun') TP.toggle();
   else if (act === 'tpShow') TP.showBtn();
   else if (act === 'sub') SUB.start();
+  else if (act === 'mark') MARK.add();
   else if (act === 'tpBack') TP.nudge(-1);
   else if (act === 'tpFwd') TP.nudge(1);
   else if (act === 'tpUp') { TP.speed = Math.min(20, TP.speed + 1); TP.layout(); TP.save(); }
@@ -4316,6 +4512,15 @@ function wire() {
   window.addEventListener('resize', () => { const y = TP.view.scrollTop; TP.layout(); TP.setTop(y); });
   $('ptRun').addEventListener('click', () => TP.toggle());
   $('ptStart').addEventListener('change', (e) => { TP.startMode = e.target.value; TP.save(); });
+  $('sessTrash').addEventListener('click', () => TRASH.open());
+  $('preGo').addEventListener('click', () => { $('preModal').hidden = true; recStart(true); });
+  $('preNo').addEventListener('click', () => { $('preModal').hidden = true; });
+  $('preGrant').addEventListener('click', async () => { if (await BACKUP.perm(true)) { $('preGrant').hidden = true; toast('Permesso sulla cartella dato'); } });
+  $('preOff').addEventListener('change', (e) => { S.settings.preflight = !e.target.checked; saveSettings(); });
+  $('bkDirPick').addEventListener('click', () => BACKUP.choose());
+  $('bkAuto').addEventListener('change', (e) => { S.settings.backupOn = e.target.value === '1'; saveSettings(); BACKUP.render(); });
+  $('devGo').addEventListener('click', () => { if (BACKUP.dir && S.settings.backupOn !== false) BACKUP.perm(true); }); // permesso sulla cartella con il clic di ingresso
+  BACKUP.load();
   $('ptDiction').addEventListener('click', () => { if (TP.wantFollow && VF.err) VF.retryNow(); else DIC.show(); });
   $('dicLive').addEventListener('click', () => { S.settings.dicLive = S.settings.dicLive === false; saveSettings(); $('dicLive').setAttribute('aria-pressed', String(S.settings.dicLive !== false)); TP.el.classList.toggle('nodic', S.settings.dicLive === false); if (S.settings.dicLive === false) DIC.coach(null); });
   $('dicReset').addEventListener('click', () => { DIC.reset(); VF.score(); DIC.show(); });
@@ -4630,7 +4835,7 @@ async function boot() {
       wire(); SIGBAR.setup(); renderAll(); TP.render(); DOCK.init(); requestAnimationFrame(loop);
       if (S.settings.camId !== 'none') await CAM.init(S.settings.camId); else CAM.chosen = 'none';
       await DEV.open(true);
-      await preloadDeck(); await recoverSessions(); SYNC.startupCheck(); setTimeout(() => GUARD.cleanFiles(), 8000);
+      await preloadDeck(); await recoverSessions(); SYNC.startupCheck(); setTimeout(async () => { await TRASH.autoPurge(); GUARD.cleanFiles(); }, 8000);
     } catch (e) {
       console.error(e); $('bootErr').textContent = 'Non riesco ad avviare l\'audio: ' + e.message + '. Usa Chrome, Edge o Firefox aggiornati.'; $('bootErr').hidden = false; $('bootBtn').disabled = false;
     }

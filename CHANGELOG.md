@@ -7,6 +7,16 @@ Schema: **V.maior.minor.patch**
 
 La versione è visibile nell'app (in alto, accanto al logo) e cliccandola si vedono le novità.
 
+## V5.0.0 — 10/12/2026
+- Cestino delle sessioni (7 giorni, ripristino, svuotamento automatico).
+- Copia di sicurezza automatica in una cartella del PC (.onair) a fine registrazione.
+- Anteprima video al re-take: inquadratura del punto di ripresa sovrapposta a quella attuale, anche sull'anteprima durante il riascolto.
+- Punti da rivedere col tasto X, visibili nel montaggio e nell'elenco sessioni.
+- Controllo prima di partire (compare solo se c'è un problema).
+- Durata stimata della puntata e tempo che manca.
+- Capitoli YouTube con il titolo preso dal testo dopo [CAPITOLO].
+- Nuova prova: tests/tnuove.js.
+
 ## V4.9.0 — 10/12/2026
 - Avviso immediato se un salvataggio fallisce (spazio esaurito) e controllo dello spazio libero prima di registrare.
 - Schermo sempre acceso / niente sospensione durante la registrazione (Wake Lock).

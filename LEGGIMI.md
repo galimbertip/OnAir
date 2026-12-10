@@ -1,4 +1,4 @@
-# GPverse OnAir V4.9.0 — Come si usa
+# GPverse OnAir V5.0.0 — Come si usa
 
 ## Avvio
 **Consigliato: avvia sempre con `avvia_onair.sh`.** Se apri `index.html` con doppio clic il browser chiede microfono e webcam a ogni avvio e non lascia scegliere i dispositivi per nome.
@@ -56,6 +56,16 @@ Premi **TERMINA**: la registrazione si ferma subito e ti chiede conferma. Si apr
 **Inquadratura con green screen:** nel riquadro VIDEO premi «🎯 Scegli il verde» e clicca sul telo, poi «Green screen». Se si vede qualcosa oltre il telo, premi «✂ Scegli area» e trascina un rettangolo attorno a te e al telo: il resto diventa nero. Con «Ingrandisci area» l'area riempie lo schermo.
 
 **Togliere lo sfondo senza telo — modalità «Persone» (consigliata):** in «⚙ Regola» scegli «Persone» in «Togli lo sfondo senza telo». OnAir riconosce te e gli ospiti e toglie tutto il resto, senza registrare niente; funziona anche se la luce cambia o urti la webcam. Serve l'accelerazione grafica attiva nel browser.
+
+**Il tuo lavoro al sicuro:** «Elimina» manda la sessione nel **cestino** (Sessioni → 🗑 Cestino), da cui la ripristini per 7 giorni. In Impostazioni → **Copia di sicurezza** scegli una cartella del PC (meglio se sincronizzata, es. Google Drive, o un disco esterno): a fine registrazione la sessione intera viene salvata lì come file .onair, che riapri da Sessioni → «Importa sessione».
+
+**Re-take senza salti nel video:** nel pannello del re-take vedi com'eri inquadrato nel punto da cui riparti, sovrapposto in trasparenza a come sei adesso: rimettiti nella stessa posizione. Ripartendo la sagoma resta sull'anteprima durante il riascolto.
+
+**Punti da rivedere:** se sbagli ma vuoi andare avanti senza re-take, premi **X**: nel montaggio trovi una bandierina 🚩 in quel punto e un pulsante per andarci.
+
+**Controllo prima di partire:** quando premi Registra, OnAir controlla microfono (muto o Bluetooth), videocamera, spazio libero, segnali nel testo senza file e la copia di sicurezza. Se è tutto a posto parte subito, altrimenti ti dice cosa non va.
+
+**Durata stimata:** nel teleprompter «⏱ ~23 min», durante la registrazione «mancano ~12 min». Si basa sulla tua velocità di lettura (imparata dalle puntate lette con «Segue le parole») e sulle sigle e i capitoli richiamati nel testo. I capitoli YouTube prendono il titolo dalla prima frase dopo [CAPITOLO].
 
 **Controllo della pronuncia:** con il teleprompter in «Segue le parole» la parola che stai dicendo è evidenziata; quelle capite diventano verdi, quelle che non arrivano rosse e sottolineate. L'indicatore «🎙 Chiarezza 92% · 150 p/min» dice quante parole arrivano e a che ritmo parli (senza contare le pause; meglio sotto 165 parole al minuto). Sulla riga di lettura compare «RALLENTA» o «SCANDISCI» quando serve. Clic sull'indicatore: resoconto con le frasi dette troppo veloci, quelle che si capiscono meno, le parole capite peggio e il confronto tra parole con e senza R. Il resoconto si salva nella puntata. Per allenarti senza registrare premi P. Misura quello che il riconoscimento vocale capisce, cioè la comprensibilità, non l'accento in sé.
 
