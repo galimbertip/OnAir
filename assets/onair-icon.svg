@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- GPverse OnAir — icona dell'app · © GPverse -->
+  <title>GPverse OnAir</title>
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="72%"><stop offset="0" stop-color="#101c38"/><stop offset="1" stop-color="#03050a"/></radialGradient>
+    <linearGradient id="cy" gradientUnits="userSpaceOnUse" x1="0" y1="180" x2="0" y2="450"><stop offset="0" stop-color="#7ef6ff"/><stop offset="1" stop-color="#1fb8ff"/></linearGradient>
+    <filter id="gc" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="gr" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="7" result="b"/><feFlood flood-color="#ff2e55"/><feComposite in2="b" operator="in" result="c"/><feMerge><feMergeNode in="c"/><feMergeNode in="c"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g transform="translate(0.0 0.0) scale(1.0)">
+    <!-- spia ON AIR -->
+    <rect x="112" y="52" width="288" height="104" rx="24" fill="#2a0610" stroke="#ff2e55" stroke-width="8" filter="url(#gr)"/>
+    <g fill="none" stroke="#ffd6de" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" filter="url(#gr)">
+      <ellipse cx="162" cy="104" rx="20" ry="26"/>
+      <path d="M198 130V78L230 130V78"/>
+      <path d="M262 130L281 78L300 130M269 113H293"/>
+      <path d="M318 78V130"/>
+      <path d="M338 130V78H355Q371 78 371 93Q371 108 355 108H338M354 108L371 130"/>
+    </g>
+    <!-- onde -->
+    <g fill="none" stroke="#9b6bff" stroke-width="10" stroke-linecap="round" opacity=".9" filter="url(#gc)">
+      <path d="M140 220Q112 270 140 320"/><path d="M110 200Q70 270 110 340"/>
+      <path d="M372 220Q400 270 372 320"/><path d="M402 200Q442 270 402 340"/>
+    </g>
+    <!-- microfono con griglia a forma d'onda -->
+    <g fill="none" stroke="url(#cy)" stroke-linecap="round" filter="url(#gc)">
+      <rect x="200" y="182" width="112" height="168" rx="56" stroke-width="12"/>
+      <g stroke-width="9">
+        <path d="M228 254V278"/><path d="M242 236V296"/><path d="M256 222V310"/><path d="M270 240V292"/><path d="M284 252V280"/>
+      </g>
+      <path d="M170 286V302A86 86 0 0 0 342 302V286" stroke-width="12"/>
+      <path d="M256 388V438M204 446H308" stroke-width="12"/>
+    </g>
+  </g>
+</svg>

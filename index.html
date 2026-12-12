@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GPverse OnAir</title>
-<link rel="icon" href="assets/icon.png">
-<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="icon" type="image/svg+xml" href="assets/onair-favicon.svg">
+<link rel="alternate icon" type="image/png" href="assets/onair-favicon.png">
+<link rel="apple-touch-icon" href="assets/onair-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#04060b">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -44,7 +45,9 @@ button:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
 /* Boot */
 .boot{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:24px}
 .boot-in{max-width:520px;width:100%;display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center}
-.boot img{width:min(420px,90%);border-radius:14px;mask-image:radial-gradient(ellipse at center,#000 55%,transparent 75%);-webkit-mask-image:radial-gradient(ellipse at center,#000 55%,transparent 75%)}
+.boot .appicon{width:min(200px,50vw);height:auto;filter:drop-shadow(0 0 28px rgba(58,232,255,.25))}
+.boot .by{display:flex;align-items:center;gap:10px;color:var(--dim);font:600 11px var(--f-display);letter-spacing:.28em;margin-top:-4px}
+.boot .by img{height:40px;width:76px;object-fit:cover;object-position:50% 38%;border-radius:6px;border:1px solid var(--line)}
 .boot h1{font:900 44px var(--f-display);margin:0;letter-spacing:.06em;color:var(--cyan);text-shadow:0 0 18px rgba(58,232,255,.55)}
 .boot p{margin:0;color:var(--dim);max-width:42ch}
 .btn-big{font:700 16px var(--f-display);letter-spacing:.12em;padding:16px 28px;border-radius:12px;background:linear-gradient(180deg,rgba(58,232,255,.18),rgba(141,123,255,.12));border-color:var(--cyan-d);box-shadow:var(--glow)}
@@ -52,7 +55,7 @@ button:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
 
 /* Header */
 .top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-.top .logo{height:46px;width:84px;object-fit:cover;object-position:50% 38%;border-radius:8px;border:1px solid var(--line)}
+.top .logo{height:48px;width:48px;border-radius:11px;box-shadow:0 0 14px rgba(58,232,255,.18)}
 .brand{display:flex;flex-direction:column;line-height:1}
 .brand small{font:700 10px var(--f-display);letter-spacing:.32em;color:var(--violet)}
 .brand b{font:900 26px var(--f-display);letter-spacing:.06em;color:var(--cyan);text-shadow:0 0 14px rgba(58,232,255,.5)}
@@ -568,20 +571,21 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
 
 <div id="boot" class="boot">
   <div class="boot-in">
-    <img src="assets/logo.jpg" alt="GPverse">
+    <img class="appicon" src="assets/onair-icon.svg" alt="OnAir">
     <h1>OnAir</h1>
+    <div class="by"><img src="assets/logo.jpg" alt="GPverse"><span>UN'APP GPVERSE</span></div>
     <p>Studio di registrazione per il podcast. Usa le cuffie: il microfono deve sentire solo la tua voce, la musica la mixa OnAir.</p>
     <button id="bootBtn" class="btn-big">ACCENDI LO STUDIO</button>
     <div id="bootErr" class="err" hidden></div>
-    <span class="ver" id="bootVer">V5.0.0</span>
+    <span class="ver" id="bootVer">V5.0.1</span>
   </div>
 </div>
 
 <div class="wrap" id="app" hidden>
   <header class="top">
-    <img class="logo" src="assets/logo.jpg" alt="">
+    <img class="logo" src="assets/onair-icon.svg" alt="">
     <div class="brand"><small>GPVERSE</small><b>OnAir</b></div>
-    <button class="ver" id="verBtn" title="Novità di questa versione">V5.0.0</button>
+    <button class="ver" id="verBtn" title="Novità di questa versione">V5.0.1</button>
     <span class="sp"></span>
     <span class="pill click" id="micPill" title="Controllo dispositivi">MIC</span>
     <span class="pill click" id="camPill" title="Controllo dispositivi">CAM</span>
@@ -710,7 +714,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
   </div>
 
   <div class="keys" id="keysLegend"></div>
-  <div class="foot"><span>GPverse OnAir · <span id="footVer">V5.0.0</span></span><span id="footInfo"></span></div>
+  <div class="foot"><span>GPverse OnAir · <span id="footVer">V5.0.1</span></span><span id="footInfo"></span></div>
 </div>
 
 <!-- Pausa / Re-take -->

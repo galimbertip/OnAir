@@ -1,8 +1,9 @@
 /* GPverse OnAir — service worker: funziona anche senza internet.
  * Strategia: prima la rete (così gli aggiornamenti arrivano subito), se manca la rete si usa la copia salvata. */
-const CACHE = 'onair-v5.0.0';
+const CACHE = 'onair-v5.0.1';
 const SHELL = ['./', './index.html', './dock.html', './onair.js', './lib/lame.min.js', './lib/webm-muxer.js', './manifest.webmanifest',
-  './assets/logo.jpg', './assets/icon.png', './assets/icon-192.png', './assets/icon-512.png'];
+  './assets/logo.jpg', './assets/onair-icon.svg', './assets/onair-favicon.svg', './assets/onair-favicon.png',
+  './assets/onair-192.png', './assets/onair-512.png', './assets/onair-maskable-192.png', './assets/onair-maskable-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {

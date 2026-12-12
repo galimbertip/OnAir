@@ -7,6 +7,10 @@ Schema: **V.maior.minor.patch**
 
 La versione è visibile nell'app (in alto, accanto al logo) e cliccandola si vedono le novità.
 
+## V5.0.1 — 12/12/2026
+- Icona propria di OnAir (microfono con spia «ON AIR») al posto del logo GPverse: favicon, app installata (anche versione maskable), avvio e intestazione.
+- Firma GPverse mantenuta: «Un'app GPverse» col logo all'avvio, GPVERSE in alto e nel piè di pagina.
+
 ## V5.0.0 — 10/12/2026
 - Cestino delle sessioni (7 giorni, ripristino, svuotamento automatico).
 - Copia di sicurezza automatica in una cartella del PC (.onair) a fine registrazione.

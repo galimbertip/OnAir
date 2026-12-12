@@ -1,12 +1,16 @@
 /* GPverse OnAir — studio di registrazione per podcast
- * Un'app GPverse. Icona dedicata: assets/icon.svg (il marchio GPverse resta nell'app: logo in alto e piè di pagina)
+ * Un'app GPverse. Icona dedicata: assets/onair-icon.svg (microfono + spia ON AIR); il marchio GPverse resta nell'app: firma all'avvio, «GPVERSE» in alto e piè di pagina
  * Versione: vedi APP.version e CHANGELOG.md (schema V.maior.minor.patch)
  */
 'use strict';
 
-const APP = { name: 'GPverse OnAir', version: '5.0.0' };
+const APP = { name: 'GPverse OnAir', version: '5.0.1' };
 
 const CHANGELOG = [
+  { v: '5.0.1', date: '12/12/2026', title: 'OnAir ha la sua icona', items: [
+    'Nuova icona tutta di OnAir: microfono con la spia rossa «ON AIR». La vedi nella scheda del browser, nell\'app installata, all\'avvio e in alto a sinistra.',
+    'La firma GPverse resta: «Un\'app GPverse» col logo all\'avvio, GPVERSE in alto e nel piè di pagina.',
+    'Se hai installato OnAir come app e l\'icona nella barra non cambia, disinstallala e reinstallala (⤓ Installa app): il sistema conserva la vecchia.' ] },
   { v: '5.0.0', date: '10/12/2026', title: 'Il tuo lavoro al sicuro, e qualche aiuto in più', items: [
     'Cestino: «Elimina» non cancella più subito, la sessione va nel cestino (Sessioni → 🗑 Cestino) e si ripristina per 7 giorni; poi si svuota da sola.',
     'Copia di sicurezza: scegli una cartella del PC (Impostazioni → Copia di sicurezza) e a fine registrazione la sessione intera viene salvata lì come .onair; nell\'elenco compare «💾 copia salvata».',
