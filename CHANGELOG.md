@@ -7,6 +7,12 @@ Schema: **V.maior.minor.patch**
 
 La versione è visibile nell'app (in alto, accanto al logo) e cliccandola si vedono le novità.
 
+## V5.1.0 — 12/12/2026
+- 🎧 Ascoltati: ascolto in cuffia del microfono in Dispositivi («come in puntata» o «grezzo», volume, ritardo, tasto A); non va nella registrazione.
+- Microfono ricevuto a due canali separati: riconoscimento automatico di canali in controfase o muti (voce metallica dei microfoni a jack) e uso del solo canale buono, ricordato per microfono; scelta manuale.
+- «🔧 Voce metallica? Controlla»: diagnosi in 4 secondi (canali, riduzione rumore browser/AI, Bluetooth, anti-eco di sistema, livello) con correzione.
+- Nuove prove: tests/tmon.js, tests/tmetal.js.
+
 ## V5.0.1 — 12/12/2026
 - Icona propria di OnAir (microfono con spia «ON AIR») al posto del logo GPverse: favicon, app installata (anche versione maskable), avvio e intestazione.
 - Firma GPverse mantenuta: «Un'app GPverse» col logo all'avvio, GPVERSE in alto e nel piè di pagina.

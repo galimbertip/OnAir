@@ -1,4 +1,4 @@
-# GPverse OnAir V5.0.1 — Come si usa
+# GPverse OnAir V5.1.0 — Come si usa
 
 ## Avvio
 **Consigliato: avvia sempre con `avvia_onair.sh`.** Se apri `index.html` con doppio clic il browser chiede microfono e webcam a ogni avvio e non lascia scegliere i dispositivi per nome.
@@ -56,6 +56,13 @@ Premi **TERMINA**: la registrazione si ferma subito e ti chiede conferma. Si apr
 **Inquadratura con green screen:** nel riquadro VIDEO premi «🎯 Scegli il verde» e clicca sul telo, poi «Green screen». Se si vede qualcosa oltre il telo, premi «✂ Scegli area» e trascina un rettangolo attorno a te e al telo: il resto diventa nero. Con «Ingrandisci area» l'area riempie lo schermo.
 
 **Togliere lo sfondo senza telo — modalità «Persone» (consigliata):** in «⚙ Regola» scegli «Persone» in «Togli lo sfondo senza telo». OnAir riconosce te e gli ospiti e toglie tutto il resto, senza registrare niente; funziona anche se la luce cambia o urti la webcam. Serve l'accelerazione grafica attiva nel browser.
+
+**Prove del microfono:** clic su MIC in alto (Dispositivi). «🎧 Ascoltati» (tasto A) ti fa sentire il microfono in cuffia mentre parli: «come in puntata» è il suono finale, «grezzo» è quello che arriva dal jack. Solo con le cuffie (con le casse fischia); non finisce nella registrazione. Con le cuffie Bluetooth il ritardo è alto e ti senti «in eco»: per le prove meglio quelle a filo.
+
+**Voce metallica:** premi «🔧 Voce metallica? Controlla» e parla 4 secondi; «Sistema» corregge quello che trova. La causa più comune col microfono a jack sono i due canali in controfase: OnAir lo riconosce da solo e usa un canale solo («Canali del microfono» → Automatico). Se resta metallico, il problema è prima di OnAir, nel sistema:
+- *Linux Mint:* apri «Audio» (o `pavucontrol`) → Ingresso: scegli il microfono analogico (non «Headset»/«Echo-Cancel»), volume del microfono al 100% senza amplificazione oltre, e nella scheda Configurazione profilo «Analogico stereo duplex».
+- *Windows 11:* Impostazioni → Sistema → Audio → il microfono → disattiva «Miglioramenti audio» e gli effetti del produttore (Realtek: niente «soppressione rumore» né «cancellazione eco»).
+- *Il jack:* sui portatili la presa unica cuffie+microfono vuole lo spinotto a 4 anelli; un microfono a 3 anelli lì va collegato con lo sdoppiatore (rosa = microfono).
 
 **Il tuo lavoro al sicuro:** «Elimina» manda la sessione nel **cestino** (Sessioni → 🗑 Cestino), da cui la ripristini per 7 giorni. In Impostazioni → **Copia di sicurezza** scegli una cartella del PC (meglio se sincronizzata, es. Google Drive, o un disco esterno): a fine registrazione la sessione intera viene salvata lì come file .onair, che riapri da Sessioni → «Importa sessione».
 

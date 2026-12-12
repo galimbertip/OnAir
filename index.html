@@ -51,6 +51,8 @@ button:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
 .boot h1{font:900 44px var(--f-display);margin:0;letter-spacing:.06em;color:var(--cyan);text-shadow:0 0 18px rgba(58,232,255,.55)}
 .boot p{margin:0;color:var(--dim);max-width:42ch}
 .btn-big{font:700 16px var(--f-display);letter-spacing:.12em;padding:16px 28px;border-radius:12px;background:linear-gradient(180deg,rgba(58,232,255,.18),rgba(141,123,255,.12));border-color:var(--cyan-d);box-shadow:var(--glow)}
+.dev .mon{display:flex;flex-direction:column;gap:6px;margin-top:6px;padding-top:8px;border-top:1px dashed var(--line2)}
+.dev .mon #monOn[aria-pressed="true"]{border-color:var(--rec);color:#fff;box-shadow:0 0 12px rgba(255,61,110,.45)}
 .err{color:#fff;background:rgba(255,61,110,.18);border:1px solid var(--rec);border-radius:10px;padding:10px 14px;font-size:15px}
 
 /* Header */
@@ -577,7 +579,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
     <p>Studio di registrazione per il podcast. Usa le cuffie: il microfono deve sentire solo la tua voce, la musica la mixa OnAir.</p>
     <button id="bootBtn" class="btn-big">ACCENDI LO STUDIO</button>
     <div id="bootErr" class="err" hidden></div>
-    <span class="ver" id="bootVer">V5.0.1</span>
+    <span class="ver" id="bootVer">V5.1.0</span>
   </div>
 </div>
 
@@ -585,7 +587,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
   <header class="top">
     <img class="logo" src="assets/onair-icon.svg" alt="">
     <div class="brand"><small>GPVERSE</small><b>OnAir</b></div>
-    <button class="ver" id="verBtn" title="Novità di questa versione">V5.0.1</button>
+    <button class="ver" id="verBtn" title="Novità di questa versione">V5.1.0</button>
     <span class="sp"></span>
     <span class="pill click" id="micPill" title="Controllo dispositivi">MIC</span>
     <span class="pill click" id="camPill" title="Controllo dispositivi">CAM</span>
@@ -714,7 +716,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
   </div>
 
   <div class="keys" id="keysLegend"></div>
-  <div class="foot"><span>GPverse OnAir · <span id="footVer">V5.0.1</span></span><span id="footInfo"></span></div>
+  <div class="foot"><span>GPverse OnAir · <span id="footVer">V5.1.0</span></span><span id="footInfo"></span></div>
 </div>
 
 <!-- Pausa / Re-take -->
@@ -781,6 +783,14 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
         <div class="meter"><i id="dMicMeter"></i></div>
         <div class="fad"><label for="dMicGain">Guadagno ingresso</label><div class="row" style="flex-wrap:nowrap"><input type="range" id="dMicGain" min="0" max="30" step="1" style="flex:1"><output id="dMicGainO" class="v">+0 dB</output></div></div>
         <span class="note">Parla con la voce normale della puntata: <b id="dMicLvl">…</b></span>
+        <div class="fad"><label for="dMicCh">Canali del microfono</label><div class="row" style="flex-wrap:nowrap"><select id="dMicCh" style="flex:1;min-width:0"><option value="auto">Automatico (consigliato)</option><option value="mix">Sinistro + destro</option><option value="L">Solo sinistro</option><option value="R">Solo destro</option></select></div><span class="note" id="dMicChO"></span></div>
+        <div class="row"><button id="metGo" title="Ascolta 4 secondi di voce e cerca cosa la rende metallica">🔧 Voce metallica? Controlla</button></div>
+        <span class="note" id="metOut" hidden></span>
+        <div class="mon">
+          <div class="row" style="flex-wrap:nowrap"><button class="switch" id="monOn" aria-pressed="false" title="Senti il microfono in cuffia mentre parli (tasto A)">🎧 Ascoltati</button><select id="monMode" aria-label="Cosa ascolti" style="flex:1;min-width:0"><option value="clean">Come in puntata (pulizia, equalizzatore, compressore)</option><option value="raw">Grezzo, come arriva dal microfono</option></select></div>
+          <div class="fad"><label for="monVol">Volume in cuffia</label><div class="row" style="flex-wrap:nowrap"><input type="range" id="monVol" min="-30" max="6" step="1" style="flex:1"><output id="monVolO" class="v">−6 dB</output></div></div>
+          <span class="note" id="monNote">Solo con le cuffie: con le casse il microfono si risente e fischia. Non finisce nella registrazione.</span>
+        </div>
       </section>
       <section>
         <h4>USCITA AUDIO (CUFFIE) <span class="sp"></span><span class="st" id="dOutSt">…</span></h4>

@@ -4,9 +4,14 @@
  */
 'use strict';
 
-const APP = { name: 'GPverse OnAir', version: '5.0.1' };
+const APP = { name: 'GPverse OnAir', version: '5.1.0' };
 
 const CHANGELOG = [
+  { v: '5.1.0', date: '12/12/2026', title: 'Prove microfono: ti ascolti in cuffia e niente più voce metallica', items: [
+    '🎧 Ascoltati: in Dispositivi (clic su MIC in alto) senti il microfono in cuffia mentre parli, «come in puntata» (pulizia, equalizzatore, compressore) o «grezzo». Volume a parte, ritardo indicato, tasto A. Parte sempre spento e non finisce nella registrazione.',
+    'Voce metallica col microfono a jack: molte schede audio (spesso su Linux) mandano il microfono su due canali, uno invertito; sommati, metà voce si cancella. Ora OnAir li riceve separati, se ne accorge da solo nei primi secondi di voce e usa solo il canale buono (e se lo ricorda per quel microfono).',
+    '«🔧 Voce metallica? Controlla»: 4 secondi di voce e ti dice cosa non va (canali in controfase o muti, riduzione rumore del browser o AI, microfono Bluetooth, filtro anti-eco del sistema, voce troppo debole); «Sistema» corregge quello che si può.',
+    'Canali del microfono sceglibili anche a mano: automatico, sinistro + destro, solo sinistro, solo destro.' ] },
   { v: '5.0.1', date: '12/12/2026', title: 'OnAir ha la sua icona', items: [
     'Nuova icona tutta di OnAir: microfono con la spia rossa «ON AIR». La vedi nella scheda del browser, nell\'app installata, all\'avvio e in alto a sinistra.',
     'La firma GPverse resta: «Un\'app GPverse» col logo all\'avvio, GPVERSE in alto e nel piè di pagina.',
@@ -524,7 +529,7 @@ const NS = {
     let n = E.micSrc;
     if (st.nsAi && this.rnn) { n.connect(this.rnn); n = this.rnn; }
     if (st.gate && this.gate) { n.connect(this.gate); n = this.gate; this.setGate(); }
-    n.connect(E.micGain);
+    n.connect(E.micGain); MON.wire();
     $all('#liveStrips .gled, #setGateLed').forEach(l => { l.hidden = !(st.gate && this.gate); l.classList.remove('closed'); });
   },
   setGate() { if (!this.gate) return; const t = E.ctx.currentTime; this.gate.parameters.get('thr').setValueAtTime(S.settings.gateThr ?? -35, t); this.gate.parameters.get('on').setValueAtTime(S.settings.gate ? 1 : 0, t); this.gate.parameters.get('pre').setValueAtTime(dbl(S.settings.micGain || 0), t); },
@@ -542,11 +547,13 @@ const NS = {
 async function initMic() {
   if (E.micStream) { E.micStream.getTracks().forEach(t => t.stop()); E.micStream = null; }
   if (E.micSrc) { try { E.micSrc.disconnect(); } catch (e) {} E.micSrc = null; }
+  MICCH.drop();
   try {
+    // i due canali arrivano separati: se la scheda audio ne manda uno in controfase, sommarli cancella metà voce (suono metallico)
     E.micStream = await navigator.mediaDevices.getUserMedia({ audio: {
       deviceId: S.settings.micId ? { exact: S.settings.micId } : undefined,
-      echoCancellation: false, noiseSuppression: !!S.settings.ns, autoGainControl: false, channelCount: 1 } });
-    E.micSrc = E.ctx.createMediaStreamSource(E.micStream);
+      echoCancellation: false, noiseSuppression: !!S.settings.ns, autoGainControl: false, channelCount: { ideal: 2 } } });
+    E.micSrc = MICCH.build(E.micStream);
     await NS.wire();
     E.micOk = true;
     const tr = E.micStream.getAudioTracks()[0]; if (tr) tr.addEventListener('ended', () => GUARD.micLost(tr));
@@ -558,6 +565,135 @@ async function initMic() {
 }
 
 function setMicGain(db) { S.settings.micGain = db; saveSettings(); NS.setGate(); if (E.micGain) E.micGain.gain.setTargetAtTime(dbl(db), E.ctx.currentTime, 0.02); const o = $('dMicGainO'); if (o) o.textContent = '+' + db + ' dB'; const r = $('dMicGain'); if (r) r.value = db; const lr = $('liveStrips-voice-in'); if (lr) { lr.value = db; lr.nextElementSibling.textContent = '+' + db + ' dB'; } }
+/* Canali del microfono. Molti microfoni a jack arrivano su due canali; certe schede audio (spesso su Linux) ne mandano
+ * uno invertito: la somma cancella metà voce e il suono diventa vuoto e metallico. Qui si sceglie quale canale usare:
+ * «auto» ascolta i primi secondi di voce e decide da solo (controfase o canale muto → si tiene il canale buono). */
+const MICCH = {
+  inp: null, sp: null, gL: null, gR: null, aL: null, aR: null, chs: 1, use: 'mix', why: '', acc: null, timer: 0,
+  build(stream) {
+    const c = E.ctx; const tr = stream.getAudioTracks()[0]; const st = (tr && tr.getSettings) ? tr.getSettings() : {};
+    this.chs = st.channelCount || 1; this.trSr = st.sampleRate || 0;
+    this.inp = c.createMediaStreamSource(stream);
+    const out = c.createGain(); out.channelCount = 1; out.channelCountMode = 'explicit'; out.channelInterpretation = 'discrete';
+    this.sp = c.createChannelSplitter(2); this.gL = c.createGain(); this.gR = c.createGain();
+    this.inp.connect(this.sp); this.sp.connect(this.gL, 0); this.sp.connect(this.gR, 1); this.gL.connect(out); this.gR.connect(out);
+    this.aL = c.createAnalyser(); this.aR = c.createAnalyser(); this.aL.fftSize = this.aR.fftSize = 2048; this.sp.connect(this.aL, 0); this.sp.connect(this.aR, 1);
+    this.bL = new Float32Array(2048); this.bR = new Float32Array(2048);
+    const m = S.settings.micCh || 'auto';
+    this.apply(this.chs < 2 ? 'L' : m === 'auto' ? (this.remembered() || 'mix') : m, this.chs < 2 ? 'un solo canale' : m === 'auto' ? (this.remembered() ? 'deciso in una prova precedente' : '') : 'scelto da te');
+    if (this.chs >= 2 && m === 'auto' && !this.remembered()) this.watch();
+    return out;
+  },
+  remembered() { const r = (S.settings.micChFor || {})[S.settings.micId || 'def']; return r || ''; },
+  apply(use, why) {
+    this.use = use; this.why = why || this.why; if (!this.gL) return;
+    const t = E.ctx.currentTime, l = use === 'L' ? 1 : use === 'R' ? 0 : 0.5, r = use === 'R' ? 1 : use === 'L' ? 0 : 0.5;
+    this.gL.gain.setTargetAtTime(l, t, 0.02); this.gR.gain.setTargetAtTime(r, t, 0.02); this.render();
+  },
+  drop() { clearInterval(this.timer); this.timer = 0; if (this.inp) try { this.inp.disconnect(); } catch (e) {} this.inp = null; },
+  // misura un frammento: energia dei due canali e quanto si somigliano (−1 = in controfase)
+  sample() {
+    this.aL.getFloatTimeDomainData(this.bL); this.aR.getFloatTimeDomainData(this.bR);
+    let ll = 0, rr = 0, lr = 0; const a = this.bL, b = this.bR;
+    for (let i = 0; i < a.length; i++) { ll += a[i] * a[i]; rr += b[i] * b[i]; lr += a[i] * b[i]; }
+    return { ll, rr, lr, pk: 10 * Math.log10(Math.max(ll, rr) / a.length + 1e-12) };
+  },
+  verdict(acc) {
+    const corr = acc.lr / Math.sqrt(acc.ll * acc.rr + 1e-20), ratio = (acc.ll + 1e-12) / (acc.rr + 1e-12);
+    if (ratio > 30) return { use: 'L', corr, ratio, why: 'il canale destro è muto' };
+    if (ratio < 1 / 30) return { use: 'R', corr, ratio, why: 'il canale sinistro è muto' };
+    if (corr < -0.3) return { use: ratio >= 1 ? 'L' : 'R', corr, ratio, why: 'i due canali sono in controfase (la somma cancellava metà voce)' };
+    return { use: 'mix', corr, ratio, why: 'i due canali sono uguali' };
+  },
+  watch() {
+    clearInterval(this.timer); this.acc = { ll: 0, rr: 0, lr: 0, n: 0 };
+    this.timer = setInterval(() => {
+      if (!this.aL) return; const s = this.sample(); if (s.pk < -50) return;
+      const A = this.acc; A.ll += s.ll; A.rr += s.rr; A.lr += s.lr; A.n++;
+      if (A.n >= 15) { clearInterval(this.timer); this.timer = 0; if ((S.settings.micCh || 'auto') !== 'auto') return; const v = this.verdict(A); this.remember(v.use); this.apply(v.use, v.why); if (v.use !== 'mix') toast('🎙 Microfono: ' + v.why + ' → uso solo il canale ' + (v.use === 'L' ? 'sinistro' : 'destro')); }
+    }, 200);
+  },
+  remember(use) { S.settings.micChFor = Object.assign({}, S.settings.micChFor, { [S.settings.micId || 'def']: use }); saveSettings(); },
+  label() { return this.chs < 2 ? 'mono' : this.use === 'L' ? 'solo sinistro' : this.use === 'R' ? 'solo destro' : 'sinistro + destro'; },
+  render() { const s = $('dMicCh'); if (s) s.value = S.settings.micCh || 'auto'; const o = $('dMicChO'); if (o) o.textContent = this.label() + (this.why ? ' · ' + this.why : ''); },
+  /* «Voce metallica? Controlla»: 4 secondi di voce, poi elenco delle cause trovate e correzione */
+  async diagnose() {
+    const out = $('metOut'), btn = $('metGo'); if (!E.micOk || !this.aL) { out.hidden = false; out.textContent = 'Microfono non attivo: sceglilo qui sopra.'; return; }
+    if (isRec() || blocked()) return toast('Controlla il microfono a registrazione ferma');
+    btn.disabled = true; out.hidden = false; const A = { ll: 0, rr: 0, lr: 0, n: 0 };
+    for (let k = 0; k < 40; k++) { out.textContent = `Parla normalmente, come in puntata… ${Math.ceil((40 - k) / 10)}`; await new Promise(r => setTimeout(r, 100)); const s = this.sample(); if (s.pk > -50) { A.ll += s.ll; A.rr += s.rr; A.lr += s.lr; A.n++; } }
+    btn.disabled = false;
+    if (A.n < 5) { out.textContent = 'Non ti ho sentito: alza il guadagno o controlla che il jack sia nella presa del microfono (rosa), poi riprova.'; return; }
+    const st = S.settings, found = [], fix = [];
+    if (this.chs >= 2) {
+      const v = this.verdict(A);
+      if (v.use !== 'mix' && this.use === v.use) found.push(`✔ Canali a posto: uso solo il ${v.use === 'L' ? 'sinistro' : 'destro'} perché ${v.why.replace(/ \(.*\)/, '')}.`);
+      else if (v.use !== 'mix') { found.push(`<b>Canali:</b> ${v.why}.`); fix.push(() => { S.settings.micCh = 'auto'; this.remember(v.use); this.apply(v.use, v.why); }); }
+      else found.push(`✔ Canali a posto (${Math.round(v.corr * 100)}% uguali).`);
+    } else found.push('✔ Il microfono arriva su un canale solo.');
+    if (st.ns) { found.push('<b>Riduzione rumore del browser accesa:</b> con i microfoni a jack rende la voce robotica.'); fix.push(async () => { S.settings.ns = false; const s = $('setNs'); if (s) s.value = '0'; await initMic(); }); }
+    if (st.nsAi) { found.push('<b>Riduzione rumore AI accesa:</b> se il microfono è debole lavora troppo e lascia la voce metallica.'); fix.push(async () => { S.settings.nsAi = false; const s = $('setNsAi'); if (s) s.value = '0'; await NS.wire(); }); }
+    if (st.gate) found.push('· Il noise gate è acceso: se taglia le code delle parole, abbassa la soglia in Impostazioni.');
+    const lab = (($('dMic').selectedOptions[0] || {}).textContent || '');
+    if (/bluetooth|hands-?free|headset|airpods|buds|\bbt\b/i.test(lab)) found.push('<b>Sembra un microfono Bluetooth</b> («' + lab.replace(/[<>&]/g, '') + '»): in Bluetooth il microfono viaggia a qualità telefono e suona metallico per forza. Scegli il microfono a jack nell\'elenco.');
+    if (/echo|eco/i.test(lab)) found.push('<b>Il microfono passa dal filtro anti-eco del sistema</b> («' + lab.replace(/[<>&]/g, '') + '»): scegli nell\'elenco l\'ingresso senza «echo cancel».');
+    if (MON.on && MON.lat() > 30) found.push(`· Se senti metallico <i>mentre parli</i> con 🎧 acceso: è il ritardo dell\'ascolto (~${MON.lat()} ms) che si somma alla voce che senti dentro la testa. Nella registrazione non c\'è: verificalo con «🎙 Prova» in Impostazioni.`);
+    const pk = 10 * Math.log10(Math.max(A.ll, A.rr) / (A.n * 2048) + 1e-12);
+    if (pk < -38) found.push('· La voce arriva debole: alza il guadagno ingresso (meglio ancora il volume del microfono nelle impostazioni audio del sistema).');
+    this.fixes = fix;
+    out.innerHTML = found.join('<br>') + (fix.length ? `<br><button id="metFix" class="go" style="margin-top:6px">🔧 Sistema (${fix.length})</button>` : '<br>Dal lato di OnAir è tutto a posto: se resta metallico, guarda le impostazioni audio del sistema (vedi LEGGIMI, «Voce metallica»).');
+    const b = $('metFix'); if (b) b.addEventListener('click', async () => { for (const f of this.fixes) await f(); saveSettings(); out.innerHTML += '<br>✔ Sistemato. Ascoltati con 🎧 o fai «🎙 Prova» per sentire la differenza.'; b.remove(); });
+  },
+  ui() {
+    $('dMicCh').addEventListener('change', (e) => { const v = e.target.value; clearInterval(this.timer); this.timer = 0; S.settings.micCh = v; saveSettings(); if (v === 'auto') { const r = this.remembered(); if (this.chs >= 2 && !r) { this.apply('mix', 'ascolto la voce per decidere…'); this.watch(); } else this.apply(this.chs < 2 ? 'L' : r || 'mix', 'automatico'); } else this.apply(this.chs < 2 ? 'L' : v, 'scelto da te'); });
+    $('metGo').addEventListener('click', () => this.diagnose());
+    this.render();
+  }
+};
+
+/* Ascolto in cuffia del microfono (prove dei microfoni): non tocca la registrazione, va solo all'uscita audio.
+ * «Come in puntata» passa dalla catena della voce (pulizia, EQ, compressore, volume del mixer); «grezzo» prende il segnale
+ * appena arriva dal microfono. Parte sempre spento (con le casse fischierebbe). */
+const MON = {
+  on: false, g: null, src: null,
+  ensure() { if (!E.ctx || this.g) return; this.g = E.ctx.createGain(); this.g.gain.value = 0; },
+  wire() {
+    if (!E.ctx) return; this.ensure();
+    try { this.g.disconnect(); } catch (e) {}
+    if (this.src) { try { this.src.disconnect(this.g); } catch (e) {} this.src = null; }
+    if (!this.on) return;
+    const raw = (S.settings.monMode || 'clean') === 'raw';
+    this.src = raw ? E.micSrc : E.micGain; if (!this.src) return;
+    this.src.connect(this.g);
+    this.g.connect(raw ? E.master : E.strips.voice.input);
+    this.level();
+  },
+  level() { if (!this.g) return; const v = this.on ? dbl(S.settings.monVol ?? -6) : 0; this.g.gain.setTargetAtTime(v, E.ctx.currentTime, 0.03); },
+  set(on) {
+    if (!E.ctx) return; this.on = !!on;
+    if (!this.on && this.g) { this.g.gain.setTargetAtTime(0, E.ctx.currentTime, 0.02); setTimeout(() => { if (!this.on) this.wire(); }, 120); }
+    else this.wire();
+    this.render();
+    if (this.on) toast(E.micOk ? `🎧 Ti senti in cuffia (ritardo ~${this.lat()} ms) · ${keyLabel('mon')} per spegnere` : 'Microfono non attivo: scegline uno in Dispositivi');
+    else toast('🎧 Ascolto spento');
+  },
+  lat() { const c = E.ctx; return Math.round(((c.baseLatency || 0) + (c.outputLatency || 0)) * 1000 + 10); },
+  render() {
+    const b = $('monOn'); if (b) b.setAttribute('aria-pressed', this.on ? 'true' : 'false');
+    const m = $('monMode'); if (m) m.value = S.settings.monMode || 'clean';
+    const v = S.settings.monVol ?? -6, r = $('monVol'), o = $('monVolO'); if (r) r.value = v; if (o) o.textContent = (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + ' dB';
+    const n = $('monNote'); if (n) n.textContent = this.on ? `Ti stai ascoltando · ritardo ~${this.lat()} ms${this.lat() > 60 ? ' (alto: cuffie Bluetooth? con quelle a filo si sente meno l\'eco)' : ''}. Non finisce nella registrazione.` : 'Solo con le cuffie: con le casse il microfono si risente e fischia. Non finisce nella registrazione.';
+    const p = $('micPill'); if (p) p.classList.toggle('mon', this.on);
+    renderStatus();
+  },
+  ui() {
+    $('monOn').addEventListener('click', () => this.set(!this.on));
+    $('monMode').addEventListener('change', (e) => { S.settings.monMode = e.target.value; saveSettings(); this.wire(); });
+    $('monVol').addEventListener('input', (e) => { S.settings.monVol = +e.target.value; saveSettings(); this.level(); this.render(); });
+    this.render();
+  }
+};
+
 function ensureStrip(ch) {
   if (E.strips[ch] || !E.ctx) return;
   const an = E.ctx.createAnalyser(); an.fftSize = 2048; an.connect(E.master);
@@ -2805,7 +2941,7 @@ function toast(msg, ms = 3200) { const t = $('toast'); t.textContent = msg; t.hi
 const nameOf = (id) => S.names.get(id) || 'File mancante';
 
 function renderStatus() {
-  const mp = $('micPill'); mp.textContent = E.micOk ? 'MIC OK' : 'MIC OFF'; mp.className = 'pill click ' + (E.micOk ? 'on' : 'bad');
+  const mp = $('micPill'); mp.textContent = (E.micOk ? 'MIC OK' : 'MIC OFF') + (MON.on ? ' 🎧' : ''); mp.className = 'pill click ' + (E.micOk ? 'on' : 'bad');
   const [ct, cc, cm] = CAM.status(); const cp = $('camPill'); cp.textContent = ct; cp.className = 'pill click ' + cc; cp.title = cm || 'Controllo dispositivi';
   if ($('vMsg')) { const vm = $('vMsg'); const vs = S.settings.video; vm.hidden = CAM.ok; vm.textContent = CAM.chosen === 'none' ? 'Webcam esclusa: registri solo l\'audio' : (cm || 'Webcam non attiva') ; $('vRec').hidden = !(V.active && isRec()); $('vOn').setAttribute('aria-pressed', String(vs.on)); }
   const sp = $('statePill');
@@ -3928,7 +4064,7 @@ const LAY = {
 const ACTIONS_BASE = [
   ['rec', 'Registra / pausa / riprendi', ' '], ['retake', 'Re-take', 'r'], ['tpRun', 'Teleprompter: avvia / ferma', 'p'], ['tpShow', 'Teleprompter: mostra / nascondi', 't'],
   ['tpBack', 'Teleprompter: testo indietro', 'ArrowUp'], ['tpFwd', 'Teleprompter: testo avanti', 'ArrowDown'],
-  ['tpUp', 'Teleprompter: più veloce', 'Shift+ArrowUp'], ['tpDown', 'Teleprompter: più lento', 'Shift+ArrowDown'], ['video', 'Video sì / no', 'v'], ['sub', 'Animazione «Iscriviti»', 'i'], ['tpMode', 'Teleprompter: come scorre', 'm'], ['mark', '🚩 Segna un punto da rivedere', 'x'], ['help', 'Specchietto delle scorciatoie', 'h']
+  ['tpUp', 'Teleprompter: più veloce', 'Shift+ArrowUp'], ['tpDown', 'Teleprompter: più lento', 'Shift+ArrowDown'], ['video', 'Video sì / no', 'v'], ['sub', 'Animazione «Iscriviti»', 'i'], ['tpMode', 'Teleprompter: come scorre', 'm'], ['mark', '🚩 Segna un punto da rivedere', 'x'], ['mon', '🎧 Ascoltati in cuffia sì / no', 'a'], ['help', 'Specchietto delle scorciatoie', 'h']
 ];
 let ACTIONS = [], DEF_KEYS = {};
 /* Le azioni delle categorie (una per categoria) si aggiungono a quelle fisse */
@@ -4413,6 +4549,7 @@ function onKeyMain(e) {
   else if (act === 'tpShow') TP.showBtn();
   else if (act === 'sub') SUB.start();
   else if (act === 'mark') MARK.add();
+  else if (act === 'mon') MON.set(!MON.on);
   else if (act === 'tpBack') TP.nudge(-1);
   else if (act === 'tpFwd') TP.nudge(1);
   else if (act === 'tpUp') { TP.speed = Math.min(20, TP.speed + 1); TP.layout(); TP.save(); }
@@ -4596,7 +4733,7 @@ function wire() {
   $('devBtn').addEventListener('click', () => DEV.open());
   $('micPill').addEventListener('click', () => DEV.open());
   $('camPill').addEventListener('click', () => DEV.open());
-  DEV.wire();
+  DEV.wire(); MON.ui(); MICCH.ui();
   // Video
   const vs = S.settings.video;
   const vThr = $('vThr'), vGl = $('vGl');

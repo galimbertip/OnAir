@@ -15,6 +15,8 @@ node tretake_stream_pre.js 8779 fx/sott_lungo.mp3 "" 2 # re-take premuto durante
 node tretake_full.js 8779 follow      # re-take completo (anche: fixed, voice, 'follow dentro')
 node tgiro.js 8779                    # giro totale: registra, pausa, re-take, finestre, montaggio, esportazioni, trasferimento
 node tguard.js                        # protezioni: disco pieno, microfono scollegato, memoria, pulizia file
+node tmon.js                          # ascolto in cuffia del microfono
+node tmetal.js                        # voce metallica: canali in controfase, diagnosi e correzione
 node tnuove.js                        # novità 5.0: cestino, copia di sicurezza, anteprima re-take, punti da rivedere, controllo, durata, titoli capitoli
 node tstream.js                                       # brani lunghi letti dal file: pausa, ripresa, capitoli, esportazione
 ```
