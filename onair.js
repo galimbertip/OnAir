@@ -4,9 +4,13 @@
  */
 'use strict';
 
-const APP = { name: 'GPverse OnAir', version: '5.1.0' };
+const APP = { name: 'GPverse OnAir', version: '5.1.1' };
 
 const CHANGELOG = [
+  { v: '5.1.1', date: '19/12/2026', title: 'Microfono: niente falsi allarmi e volume stabile', items: [
+    'Basta «microfono non rilevato» quando premi Registra stando zitto: il controllo misurava la voce dopo il noise gate e la pulizia AI, che in silenzio la azzerano. Ora ascolta il segnale appena arriva, e se ti ha sentito da poco non chiede niente; se avvisa e poi parli, la finestra diventa «✔ Ora ti sento».',
+    '«🔧 Controlla il microfono» (ex «Voce metallica?»): conta da 1 a 10 a voce costante e scopre anche perché il volume va e viene. Se è il noise gate (o la pulizia AI) che abbassa una voce debole, «Sistema» lo spegne; se gli sbalzi ci sono già all\'ingresso, ti dice cosa spegnere in Windows o sul microfono.',
+    'Microfono USB ricollegato: se quello scelto non si trova più (su Windows cambia codice a ogni ricollegamento), OnAir passa da solo al microfono predefinito invece di restare senza.' ] },
   { v: '5.1.0', date: '12/12/2026', title: 'Prove microfono: ti ascolti in cuffia e niente più voce metallica', items: [
     '🎧 Ascoltati: in Dispositivi (clic su MIC in alto) senti il microfono in cuffia mentre parli, «come in puntata» (pulizia, equalizzatore, compressore) o «grezzo». Volume a parte, ritardo indicato, tasto A. Parte sempre spento e non finisce nella registrazione.',
     'Voce metallica col microfono a jack: molte schede audio (spesso su Linux) mandano il microfono su due canali, uno invertito; sommati, metà voce si cancella. Ora OnAir li riceve separati, se ne accorge da solo nei primi secondi di voce e usa solo il canale buono (e se lo ricorda per quel microfono).',
@@ -553,13 +557,13 @@ async function initMic() {
     E.micStream = await navigator.mediaDevices.getUserMedia({ audio: {
       deviceId: S.settings.micId ? { exact: S.settings.micId } : undefined,
       echoCancellation: false, noiseSuppression: !!S.settings.ns, autoGainControl: false, channelCount: { ideal: 2 } } });
-    E.micSrc = MICCH.build(E.micStream);
+    E.micSrc = MICCH.build(E.micStream); MICCH.heard = 0;
     await NS.wire();
     E.micOk = true;
     const tr = E.micStream.getAudioTracks()[0]; if (tr) tr.addEventListener('ended', () => GUARD.micLost(tr));
   } catch (e) {
     console.warn('Microfono', e); E.micOk = false;
-    if (S.settings.micId) { S.settings.micId = ''; saveSettings(); }
+    if (S.settings.micId) { S.settings.micId = ''; saveSettings(); renderStatus(); return initMic(); }
   }
   renderStatus();
 }
@@ -584,6 +588,10 @@ const MICCH = {
     if (this.chs >= 2 && m === 'auto' && !this.remembered()) this.watch();
     return out;
   },
+  // livello appena arriva dal microfono, prima di pulizia AI e gate (che in silenzio danno zero)
+  rawDb() { if (!this.aL) return -120; const s = this.sample(); const e = this.use === 'L' ? s.ll : this.use === 'R' ? s.rr : (s.ll + s.rr + 2 * s.lr) / 4; return 10 * Math.log10(e / this.bL.length + 1e-12); },
+  heard: 0, peekT: 0,
+  tick(t) { if (t - this.peekT < 250 || !this.aL || !E.micOk) return; this.peekT = t; if (this.rawDb() > -55) this.heard = Date.now(); },
   remembered() { const r = (S.settings.micChFor || {})[S.settings.micId || 'def']; return r || ''; },
   apply(use, why) {
     this.use = use; this.why = why || this.why; if (!this.gL) return;
@@ -620,8 +628,14 @@ const MICCH = {
   async diagnose() {
     const out = $('metOut'), btn = $('metGo'); if (!E.micOk || !this.aL) { out.hidden = false; out.textContent = 'Microfono non attivo: sceglilo qui sopra.'; return; }
     if (isRec() || blocked()) return toast('Controlla il microfono a registrazione ferma');
-    btn.disabled = true; out.hidden = false; const A = { ll: 0, rr: 0, lr: 0, n: 0 };
-    for (let k = 0; k < 40; k++) { out.textContent = `Parla normalmente, come in puntata… ${Math.ceil((40 - k) / 10)}`; await new Promise(r => setTimeout(r, 100)); const s = this.sample(); if (s.pk > -50) { A.ll += s.ll; A.rr += s.rr; A.lr += s.lr; A.n++; } }
+    btn.disabled = true; out.hidden = false; const A = { ll: 0, rr: 0, lr: 0, n: 0 }, raw = [], post = [], pb = new Float32Array(E.micAn.fftSize);
+    const T0 = performance.now(), tt = [];
+    while (performance.now() - T0 < 6000) {
+      out.textContent = `Conta da 1 a 10 a voce costante, come in puntata… ${Math.ceil((6000 - (performance.now() - T0)) / 1000)}`; await new Promise(r => setTimeout(r, 100)); tt.push(performance.now() - T0);
+      const s = this.sample(); if (s.pk > -50) { A.ll += s.ll; A.rr += s.rr; A.lr += s.lr; A.n++; }
+      const r = this.rawDb(); E.micAn.getFloatTimeDomainData(pb); let e = 0; for (let i = 0; i < pb.length; i++) e += pb[i] * pb[i];
+      raw.push(r); post.push(10 * Math.log10(e / pb.length + 1e-12) - (S.settings.micGain || 0));
+    }
     btn.disabled = false;
     if (A.n < 5) { out.textContent = 'Non ti ho sentito: alza il guadagno o controlla che il jack sia nella presa del microfono (rosa), poi riprova.'; return; }
     const st = S.settings, found = [], fix = [];
@@ -633,7 +647,18 @@ const MICCH = {
     } else found.push('✔ Il microfono arriva su un canale solo.');
     if (st.ns) { found.push('<b>Riduzione rumore del browser accesa:</b> con i microfoni a jack rende la voce robotica.'); fix.push(async () => { S.settings.ns = false; const s = $('setNs'); if (s) s.value = '0'; await initMic(); }); }
     if (st.nsAi) { found.push('<b>Riduzione rumore AI accesa:</b> se il microfono è debole lavora troppo e lascia la voce metallica.'); fix.push(async () => { S.settings.nsAi = false; const s = $('setNsAi'); if (s) s.value = '0'; await NS.wire(); }); }
-    if (st.gate) found.push('· Il noise gate è acceso: se taglia le code delle parole, abbassa la soglia in Impostazioni.');
+    // volume che va e viene: confronta il segnale grezzo con quello dopo pulizia AI e gate, nei momenti in cui parli
+    const vo = raw.map((r, i) => [r, post[i]]).filter(x => x[0] > -50);
+    const lost = vo.filter(x => x[0] - x[1] > 8).length / Math.max(1, vo.length);
+    if (vo.length >= 8 && lost > 0.15 && (st.gate || st.nsAi)) {
+      found.push(`<b>Volume che va e viene:</b> ${st.gate ? 'il noise gate' : 'la pulizia AI'} abbassa la voce nel ${Math.round(lost * 100)}% dei momenti in cui parli (il microfono è più debole della soglia).`);
+      fix.push(async () => { if (st.gate) { S.settings.gate = false; const g = $('setGate'); if (g) g.value = '0'; } if (lost > 0.3 && st.nsAi) { S.settings.nsAi = false; const s2 = $('setNsAi'); if (s2) s2.value = '0'; } await NS.wire(); });
+    } else if (st.gate) found.push('✔ Il noise gate è acceso ma non taglia la voce.');
+    // sbalzi già all'ingresso: li fa Windows o il microfono (controllo automatico del volume), non OnAir
+    const sec = []; for (let s0 = 0; s0 < 6000; s0 += 1000) { const w = raw.filter((v, i) => tt[i] >= s0 && tt[i] < s0 + 1000 && v > -50); if (w.length >= 2) sec.push(w.reduce((a, b) => a + b, 0) / w.length); }
+    if (sec.length >= 3 && Math.max(...sec) - Math.min(...sec) > 12) found.push(`<b>Il volume cambia già prima di OnAir</b> (sbalzi di ${Math.round(Math.max(...sec) - Math.min(...sec))} dB mentre parlavi): lo regola da solo il sistema o il microfono. Su Windows: Impostazioni → Sistema → Audio → il microfono → disattiva «Miglioramenti audio» / «Effetti audio» e «Voice clarity»; in Proprietà del dispositivo → Avanzate togli «Consenti alle applicazioni di assumere il controllo esclusivo»; chiudi Teams, Meet, WhatsApp e simili, che spostano il volume del microfono. Se il microfono ha un tasto o una rotella «auto gain», spegnila.`);
+    const ts = (E.micStream.getAudioTracks()[0] || {}).getSettings ? E.micStream.getAudioTracks()[0].getSettings() : {};
+    if (ts.autoGainControl) found.push('<b>Il browser sta regolando da solo il volume del microfono</b> (non dovrebbe): chiudi le altre schede che usano il microfono e ricarica OnAir.');
     const lab = (($('dMic').selectedOptions[0] || {}).textContent || '');
     if (/bluetooth|hands-?free|headset|airpods|buds|\bbt\b/i.test(lab)) found.push('<b>Sembra un microfono Bluetooth</b> («' + lab.replace(/[<>&]/g, '') + '»): in Bluetooth il microfono viaggia a qualità telefono e suona metallico per forza. Scegli il microfono a jack nell\'elenco.');
     if (/echo|eco/i.test(lab)) found.push('<b>Il microfono passa dal filtro anti-eco del sistema</b> («' + lab.replace(/[<>&]/g, '') + '»): scegli nell\'elenco l\'ingresso senza «echo cancel».');
@@ -3250,7 +3275,7 @@ function frameWork(t) {
   const wn = performance.now(); PERF.work += wn - w0; if (!PERF.t0) PERF.t0 = wn;
   if (wn - PERF.t0 >= 2000) { PERF.pct = PERF.work / (wn - PERF.t0) * 100; PERF.work = 0; PERF.t0 = wn; const el = $('perfInfo'); if (el && !$('setModal').hidden) el.textContent = `Lavoro dell'app in questo momento: ${PERF.pct.toFixed(0)}% del tempo del processore principale` + (PERF.pct > 50 ? ' · è tanto: prova la modalità leggera o il video a 540p' : PERF.pct > 25 ? ' · nella norma' : ' · leggero'); }
   if (E.ctx && t - (CARD.t || 0) > 250) { CARD.t = t; CARD.update(); }
-  SNAP.tick(); if (R.state === 'hold') SNAP.drawLive(); ETA.update();
+  SNAP.tick(); MICCH.tick(t); if (R.state === 'hold') SNAP.drawLive(); ETA.update();
   if (SNAP.ghostUntil && R.state === 'rec' && performance.now() > SNAP.ghostUntil) { SNAP.ghostUntil = 0; SNAP.ghost(null); }
 }
 
@@ -4393,7 +4418,13 @@ const PRE = {
     const out = [], add = (icon, txt) => out.push({ icon, txt });
     if (!E.micOk) add('🎙', 'Il microfono non è disponibile: sceglilo in «Dispositivi».');
     else {
-      const lv = await this.level(); if (lv < -65) add('🎙', 'Dal microfono non arriva quasi niente: è spento, muto o è quello sbagliato? (controlla in «Dispositivi»)');
+      const tr0 = E.micStream && E.micStream.getAudioTracks()[0];
+      if (tr0 && (tr0.muted || tr0.readyState === 'ended')) add('🎙', 'Il microfono risulta silenziato dal sistema: controlla il tasto «muto» sul microfono o nelle impostazioni audio.');
+      else if (Date.now() - MICCH.heard > 120000) { // nessuna voce negli ultimi 2 minuti: ascolta un attimo, misurando prima dei filtri
+        const t0 = performance.now(); let pk = -120; while (performance.now() - t0 < 400) { pk = Math.max(pk, MICCH.rawDb()); await new Promise(r => setTimeout(r, 50)); }
+        if (pk > -55) MICCH.heard = Date.now();
+        else if (pk < -85) add('🎙', 'Non ti sento: di\' qualcosa e guarda se si muove l\'indicatore della voce. Se resta fermo, il microfono è muto o è quello sbagliato (controlla in «Dispositivi»).');
+      }
       const lab = ((E.micStream && E.micStream.getAudioTracks()[0] || {}).label || '');
       if (/bluetooth|hands-?free|hfp|headset|airpods|buds/i.test(lab)) add('🎧', `Il microfono è una cuffia Bluetooth («${lab}»): la voce esce metallica. Se puoi usa il microfono del PC o uno USB e tieni la cuffia solo per ascoltare.`);
     }
@@ -4411,6 +4442,8 @@ const PRE = {
     for (const x of issues) { const li = document.createElement('li'); li.innerHTML = `<span>${x.icon}</span><span></span>`; li.lastChild.textContent = x.txt; box.append(li); }
     $('preGrant').hidden = !issues.some(x => /copia di sicurezza/.test(x.txt));
     m.hidden = false; $('preGo').focus();
+    clearInterval(this.poll); const mic = [...box.children].find(li => /Non ti sento/.test(li.textContent));
+    if (mic) this.poll = setInterval(() => { if (m.hidden) return clearInterval(this.poll); if (MICCH.rawDb() > -55) { MICCH.heard = Date.now(); clearInterval(this.poll); mic.firstChild.textContent = '✔'; mic.lastChild.textContent = 'Ora ti sento: il microfono funziona.'; mic.classList.add('okline'); } }, 150);
   }
 };
 

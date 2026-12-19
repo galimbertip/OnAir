@@ -1,4 +1,4 @@
-# GPverse OnAir V5.1.0 — Come si usa
+# GPverse OnAir V5.1.1 — Come si usa
 
 ## Avvio
 **Consigliato: avvia sempre con `avvia_onair.sh`.** Se apri `index.html` con doppio clic il browser chiede microfono e webcam a ogni avvio e non lascia scegliere i dispositivi per nome.
@@ -59,10 +59,15 @@ Premi **TERMINA**: la registrazione si ferma subito e ti chiede conferma. Si apr
 
 **Prove del microfono:** clic su MIC in alto (Dispositivi). «🎧 Ascoltati» (tasto A) ti fa sentire il microfono in cuffia mentre parli: «come in puntata» è il suono finale, «grezzo» è quello che arriva dal jack. Solo con le cuffie (con le casse fischia); non finisce nella registrazione. Con le cuffie Bluetooth il ritardo è alto e ti senti «in eco»: per le prove meglio quelle a filo.
 
-**Voce metallica:** premi «🔧 Voce metallica? Controlla» e parla 4 secondi; «Sistema» corregge quello che trova. La causa più comune col microfono a jack sono i due canali in controfase: OnAir lo riconosce da solo e usa un canale solo («Canali del microfono» → Automatico). Se resta metallico, il problema è prima di OnAir, nel sistema:
+**Voce metallica:** premi «🔧 Controlla il microfono» e conta da 1 a 10 a voce costante (6 secondi); «Sistema» corregge quello che trova. La causa più comune col microfono a jack sono i due canali in controfase: OnAir lo riconosce da solo e usa un canale solo («Canali del microfono» → Automatico). Se resta metallico, il problema è prima di OnAir, nel sistema:
 - *Linux Mint:* apri «Audio» (o `pavucontrol`) → Ingresso: scegli il microfono analogico (non «Headset»/«Echo-Cancel»), volume del microfono al 100% senza amplificazione oltre, e nella scheda Configurazione profilo «Analogico stereo duplex».
 - *Windows 11:* Impostazioni → Sistema → Audio → il microfono → disattiva «Miglioramenti audio» e gli effetti del produttore (Realtek: niente «soppressione rumore» né «cancellazione eco»).
 - *Il jack:* sui portatili la presa unica cuffie+microfono vuole lo spinotto a 4 anelli; un microfono a 3 anelli lì va collegato con lo sdoppiatore (rosa = microfono).
+
+**Volume della voce che va e viene:** lo stesso «🔧 Controlla il microfono» lo misura. Se è il noise gate (o la pulizia AI) che abbassa una voce debole, «Sistema» lo spegne (oppure abbassa la soglia del gate in Impostazioni). Se gli sbalzi ci sono già all'ingresso, il volume lo regola da solo Windows o il microfono:
+- *Windows 11:* Impostazioni → Sistema → Audio → il microfono → disattiva «Miglioramenti audio», «Effetti audio» e «Voice clarity»; Pannello di controllo audio → Registrazione → il microfono → Proprietà → Avanzate → togli «Consenti alle applicazioni di assumere il controllo esclusivo del dispositivo».
+- Chiudi Teams, Meet, Zoom, WhatsApp e simili (anche le schede del browser): regolano da soli il volume del microfono di Windows.
+- Se il microfono USB ha un tasto o una rotella «auto gain» / «AGC», spegnila.
 
 **Il tuo lavoro al sicuro:** «Elimina» manda la sessione nel **cestino** (Sessioni → 🗑 Cestino), da cui la ripristini per 7 giorni. In Impostazioni → **Copia di sicurezza** scegli una cartella del PC (meglio se sincronizzata, es. Google Drive, o un disco esterno): a fine registrazione la sessione intera viene salvata lì come file .onair, che riapri da Sessioni → «Importa sessione».
 

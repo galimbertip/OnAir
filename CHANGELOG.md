@@ -7,6 +7,12 @@ Schema: **V.maior.minor.patch**
 
 La versione è visibile nell'app (in alto, accanto al logo) e cliccandola si vedono le novità.
 
+## V5.1.1 — 19/12/2026
+- Controllo pre-partenza: livello misurato prima di gate e pulizia AI (niente più falso «non ti sento» stando zitti), salta se la voce è stata sentita da poco, la finestra si aggiorna appena parli.
+- «🔧 Controlla il microfono»: misura del volume che va e viene (gate/pulizia AI che tagliano una voce debole → correzione; sbalzi già all'ingresso → consigli per Windows/microfono); misura a tempo, giusta anche su PC lenti.
+- Microfono scelto non più presente (USB ricollegato): ripiego automatico sul predefinito.
+- Nuova prova: tests/tmicvol.js.
+
 ## V5.1.0 — 12/12/2026
 - 🎧 Ascoltati: ascolto in cuffia del microfono in Dispositivi («come in puntata» o «grezzo», volume, ritardo, tasto A); non va nella registrazione.
 - Microfono ricevuto a due canali separati: riconoscimento automatico di canali in controfase o muti (voce metallica dei microfoni a jack) e uso del solo canale buono, ricordato per microfono; scelta manuale.

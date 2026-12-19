@@ -562,6 +562,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
 .hold-vid label{grid-column:1/-1}
 .vbox .vghost{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.42;pointer-events:none;z-index:3}
 .vbox .vghost[hidden]{display:none}
+.pre-list li.okline{color:var(--grn)}
 .pre-list{list-style:none;margin:6px 0;padding:0;display:flex;flex-direction:column;gap:8px}
 .pre-list li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;background:#02040a;border:1px solid var(--line2);border-radius:10px;line-height:1.4}
 .pre-list li>span:first-child{font-size:20px;line-height:1}
@@ -579,7 +580,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
     <p>Studio di registrazione per il podcast. Usa le cuffie: il microfono deve sentire solo la tua voce, la musica la mixa OnAir.</p>
     <button id="bootBtn" class="btn-big">ACCENDI LO STUDIO</button>
     <div id="bootErr" class="err" hidden></div>
-    <span class="ver" id="bootVer">V5.1.0</span>
+    <span class="ver" id="bootVer">V5.1.1</span>
   </div>
 </div>
 
@@ -587,7 +588,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
   <header class="top">
     <img class="logo" src="assets/onair-icon.svg" alt="">
     <div class="brand"><small>GPVERSE</small><b>OnAir</b></div>
-    <button class="ver" id="verBtn" title="Novità di questa versione">V5.1.0</button>
+    <button class="ver" id="verBtn" title="Novità di questa versione">V5.1.1</button>
     <span class="sp"></span>
     <span class="pill click" id="micPill" title="Controllo dispositivi">MIC</span>
     <span class="pill click" id="camPill" title="Controllo dispositivi">CAM</span>
@@ -716,7 +717,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
   </div>
 
   <div class="keys" id="keysLegend"></div>
-  <div class="foot"><span>GPverse OnAir · <span id="footVer">V5.1.0</span></span><span id="footInfo"></span></div>
+  <div class="foot"><span>GPverse OnAir · <span id="footVer">V5.1.1</span></span><span id="footInfo"></span></div>
 </div>
 
 <!-- Pausa / Re-take -->
@@ -784,7 +785,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
         <div class="fad"><label for="dMicGain">Guadagno ingresso</label><div class="row" style="flex-wrap:nowrap"><input type="range" id="dMicGain" min="0" max="30" step="1" style="flex:1"><output id="dMicGainO" class="v">+0 dB</output></div></div>
         <span class="note">Parla con la voce normale della puntata: <b id="dMicLvl">…</b></span>
         <div class="fad"><label for="dMicCh">Canali del microfono</label><div class="row" style="flex-wrap:nowrap"><select id="dMicCh" style="flex:1;min-width:0"><option value="auto">Automatico (consigliato)</option><option value="mix">Sinistro + destro</option><option value="L">Solo sinistro</option><option value="R">Solo destro</option></select></div><span class="note" id="dMicChO"></span></div>
-        <div class="row"><button id="metGo" title="Ascolta 4 secondi di voce e cerca cosa la rende metallica">🔧 Voce metallica? Controlla</button></div>
+        <div class="row"><button id="metGo" title="Ascolta 6 secondi di voce: cerca cosa la rende metallica o cosa fa andare e venire il volume">🔧 Controlla il microfono</button></div>
         <span class="note" id="metOut" hidden></span>
         <div class="mon">
           <div class="row" style="flex-wrap:nowrap"><button class="switch" id="monOn" aria-pressed="false" title="Senti il microfono in cuffia mentre parli (tasto A)">🎧 Ascoltati</button><select id="monMode" aria-label="Cosa ascolti" style="flex:1;min-width:0"><option value="clean">Come in puntata (pulizia, equalizzatore, compressore)</option><option value="raw">Grezzo, come arriva dal microfono</option></select></div>
