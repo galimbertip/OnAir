@@ -4,9 +4,12 @@
  */
 'use strict';
 
-const APP = { name: 'GPverse OnAir', version: '5.1.1' };
+const APP = { name: 'GPverse OnAir', version: '5.1.2' };
 
 const CHANGELOG = [
+  { v: '5.1.2', date: '21/12/2026', title: 'Le altre app restano disponibili offline', items: [
+    "Quando l'app si aggiorna non cancella più le copie offline delle altre app GPverse (stanno tutte su galimbertip.github.io e condividono le cache)",
+  ] },
   { v: '5.1.1', date: '19/12/2026', title: 'Microfono: niente falsi allarmi e volume stabile', items: [
     'Basta «microfono non rilevato» quando premi Registra stando zitto: il controllo misurava la voce dopo il noise gate e la pulizia AI, che in silenzio la azzerano. Ora ascolta il segnale appena arriva, e se ti ha sentito da poco non chiede niente; se avvisa e poi parli, la finestra diventa «✔ Ora ti sento».',
     '«🔧 Controlla il microfono» (ex «Voce metallica?»): conta da 1 a 10 a voce costante e scopre anche perché il volume va e viene. Se è il noise gate (o la pulizia AI) che abbassa una voce debole, «Sistema» lo spegne; se gli sbalzi ci sono già all\'ingresso, ti dice cosa spegnere in Windows o sul microfono.',

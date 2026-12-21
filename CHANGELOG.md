@@ -7,6 +7,9 @@ Schema: **V.maior.minor.patch**
 
 La versione è visibile nell'app (in alto, accanto al logo) e cliccandola si vedono le novità.
 
+## V5.1.2 — 21/12/2026
+- Quando l'app si aggiorna non cancella più le copie offline delle altre app GPverse (stanno tutte su galimbertip.github.io e condividono le cache)
+
 ## V5.1.1 — 19/12/2026
 - Controllo pre-partenza: livello misurato prima di gate e pulizia AI (niente più falso «non ti sento» stando zitti), salta se la voce è stata sentita da poco, la finestra si aggiorna appena parli.
 - «🔧 Controlla il microfono»: misura del volume che va e viene (gate/pulizia AI che tagliano una voce debole → correzione; sbalzi già all'ingresso → consigli per Windows/microfono); misura a tempo, giusta anche su PC lenti.
