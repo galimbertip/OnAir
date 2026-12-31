@@ -4,9 +4,15 @@
  */
 'use strict';
 
-const APP = { name: 'GPverse OnAir', version: '5.1.2' };
+const APP = { name: 'GPverse OnAir', version: '5.2.0' };
 
 const CHANGELOG = [
+  { v: '5.2.0', date: '01/01/2027', title: 'Anche i microfoni economici suonano bene', items: [
+    '🪄 Regola da solo (MIC in alto): 3 secondi di silenzio e 6 di voce, poi OnAir sceglie il guadagno giusto, accende la pulizia AI o il gate se serve, toglie il ronzio e ti dice quanto è buono il microfono. Se il segnale è troppo debole ti spiega come alzare il guadagno «vero» nel sistema (su Mint: Mic Boost in alsamixer).',
+    'Regolazioni salvate per ogni microfono: quando ricolleghi quel microfono tornano da sole.',
+    'Il guadagno ingresso ora sta all\'inizio della catena, prima di pulizia AI e gate: con un microfono debole la pulizia lavora molto meglio. Arriva fino a +40 dB.',
+    'Anti-ronzio: toglie il ronzio della corrente (50 Hz) tipico dei microfoni economici.',
+    'Protezione dalla saturazione: se alzi troppo il guadagno, un limitatore abbassa i picchi con dolcezza invece di tagliarli (niente più voce «gracchiante»); la spia MIC lampeggia rossa e un avviso ti dice di abbassare.' ] },
   { v: '5.1.2', date: '21/12/2026', title: 'Le altre app restano disponibili offline', items: [
     "Quando l'app si aggiorna non cancella più le copie offline delle altre app GPverse (stanno tutte su galimbertip.github.io e condividono le cache)",
   ] },
@@ -433,13 +439,27 @@ const E = {
 
 const WORKLET_SRC = `
 class OnAirRec extends AudioWorkletProcessor {
-  constructor(){ super(); this.buf = new Float32Array(1024); this.n = 0; this.f0 = 0; }
+  constructor(){ super(); this.buf = new Float32Array(1024); this.n = 0; this.f0 = 0; this.clip = 0; this.cn = 0;
+    // limitatore con 2 ms di anticipo: abbassa il volume solo sui picchi troppo forti, poi lo riporta su dolcemente
+    this.L = 96; this.dl = new Float32Array(this.L); this.di = 0; this.env = 0; this.g = 1;
+    this.rel = Math.exp(-1 / (0.15 * sampleRate)); this.aA = 1 - Math.exp(-1 / (0.0008 * sampleRate)); this.aR = 1 - Math.exp(-1 / (0.12 * sampleRate)); }
   process(inputs){
     const inp = inputs[0];
     if (inp && inp[0]) {
       const a = inp[0], b = inp[1];
-      if (this.n === 0) this.f0 = currentFrame;
-      for (let k = 0; k < a.length; k++) this.buf[this.n + k] = b ? (a[k] + b[k]) * 0.5 : a[k];
+      if (this.n === 0) this.f0 = currentFrame - this.L;   // il campione in uscita è quello di 2 ms prima
+      for (let k = 0; k < a.length; k++) {
+        const xi = b ? (a[k] + b[k]) * 0.5 : a[k], ai = xi < 0 ? -xi : xi;
+        if (ai > 0.99) this.clip++;
+        this.env = ai > this.env ? ai : this.env * this.rel;
+        const tg = this.env > 0.89 ? 0.89 / this.env : 1; this.g += (tg - this.g) * (tg < this.g ? this.aA : this.aR);
+        let x = this.dl[this.di] * this.g; this.dl[this.di] = xi; this.di = (this.di + 1) % this.L;
+        // ultima sicurezza: sopra 0.8 la voce viene arrotondata invece di tagliarsi di netto
+        const ax = x < 0 ? -x : x;
+        if (ax > 0.8) { const y = 0.8 + 0.17 * Math.tanh((ax - 0.8) / 0.17); x = x < 0 ? -y : y; }
+        this.buf[this.n + k] = x;
+      }
+      if (++this.cn >= 188) { this.cn = 0; if (this.clip) { this.port.postMessage({ c: this.clip }); this.clip = 0; } }
       this.n += a.length;
       if (this.n >= 1024) { const d = this.buf.slice(0, this.n); this.port.postMessage({ f: this.f0, d }, [d.buffer]); this.n = 0; }
     }
@@ -458,7 +478,9 @@ async function initAudio() {
   for (const ch of allOf()) ensureStrip(ch);
   E.bus.mon = E.strips.voice.input;
   E.micAn = E.ctx.createAnalyser(); E.micAn.fftSize = 2048;
-  E.micGain = E.ctx.createGain(); E.micGain.gain.value = dbl(S.settings.micGain || 0); E.micGain.connect(E.micAn); LV.setup();
+  // il guadagno sta all'inizio della catena: la pulizia AI e il gate lavorano meglio su una voce a livello giusto
+  E.pre = E.ctx.createGain(); E.pre.gain.value = dbl(S.settings.micGain || 0); INPUT.build();
+  E.micGain = E.ctx.createGain(); E.micGain.gain.value = 1; E.micGain.connect(E.micAn); LV.setup();
   applyLevels();
   const sink = E.ctx.createGain(); sink.gain.value = 0; sink.connect(E.ctx.destination);
   try {
@@ -467,7 +489,7 @@ async function initAudio() {
     const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
     await E.ctx.audioWorklet.addModule(url);
     E.node = new AudioWorkletNode(E.ctx, 'onair-rec', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 2, channelCountMode: 'explicit' });
-    E.node.port.onmessage = (ev) => onFrames(ev.data.f, ev.data.d);
+    E.node.port.onmessage = (ev) => { if (ev.data.c) INPUT.clipped(ev.data.c); else onFrames(ev.data.f, ev.data.d); };
     E.recMode = 'worklet';
   } catch (err) {
     console.warn('AudioWorklet non disponibile, uso ScriptProcessor', err);
@@ -475,7 +497,9 @@ async function initAudio() {
     sp.onaudioprocess = (ev) => {
       const ib = ev.inputBuffer, a = ib.getChannelData(0), b = ib.numberOfChannels > 1 ? ib.getChannelData(1) : null;
       const d = new Float32Array(a.length);
-      for (let k = 0; k < a.length; k++) d[k] = b ? (a[k] + b[k]) * 0.5 : a[k];
+      let cl = 0;
+      for (let k = 0; k < a.length; k++) { let x = b ? (a[k] + b[k]) * 0.5 : a[k]; const ax = Math.abs(x); if (ax > 0.8) { if (ax > 0.99) cl++; x = Math.sign(x) * (0.8 + 0.17 * Math.tanh((ax - 0.8) / 0.17)); } d[k] = x; }
+      if (cl) INPUT.clipped(cl);
       onFrames(Math.round(ev.playbackTime * E.sr) - a.length, d);
     };
     E.node = sp; E.recMode = 'script';
@@ -528,18 +552,19 @@ const NS = {
     } catch (e) { console.warn('rnnoise', e); this.rnn = null; this.err = e.message || String(e); }
     this.loaded = true;
   },
-  /* micSrc → [RNNoise] → [gate] → micGain (registrazione e indicatori) */
+  /* micSrc → guadagno → [anti-ronzio] → [RNNoise] → [gate] → micGain (registrazione e indicatori) */
   async wire() {
     if (!E.micSrc) return; const st = S.settings;
     if ((st.nsAi || st.gate) && E.recMode === 'worklet') await this.load();
-    for (const n of [E.micSrc, this.rnn, this.gate]) if (n) try { n.disconnect(); } catch (e) {}
-    let n = E.micSrc;
+    for (const n of [E.micSrc, E.pre, INPUT.humOut, this.rnn, this.gate]) if (n) try { n.disconnect(); } catch (e) {}
+    E.micSrc.connect(E.pre); let n = E.pre;
+    if (st.hum) { n.connect(INPUT.humIn); n = INPUT.humOut; }
     if (st.nsAi && this.rnn) { n.connect(this.rnn); n = this.rnn; }
     if (st.gate && this.gate) { n.connect(this.gate); n = this.gate; this.setGate(); }
     n.connect(E.micGain); MON.wire();
     $all('#liveStrips .gled, #setGateLed').forEach(l => { l.hidden = !(st.gate && this.gate); l.classList.remove('closed'); });
   },
-  setGate() { if (!this.gate) return; const t = E.ctx.currentTime; this.gate.parameters.get('thr').setValueAtTime(S.settings.gateThr ?? -35, t); this.gate.parameters.get('on').setValueAtTime(S.settings.gate ? 1 : 0, t); this.gate.parameters.get('pre').setValueAtTime(dbl(S.settings.micGain || 0), t); },
+  setGate() { if (!this.gate) return; const t = E.ctx.currentTime; this.gate.parameters.get('thr').setValueAtTime(S.settings.gateThr ?? -35, t); this.gate.parameters.get('on').setValueAtTime(S.settings.gate ? 1 : 0, t); this.gate.parameters.get('pre').setValueAtTime(1, t); },
   /* Prova: registra 6 secondi prima e dopo la pulizia, da riascoltare a confronto */
   async test(onTick) {
     const mk = () => { const d = E.ctx.createMediaStreamDestination(); return { d, rec: new MediaRecorder(d.stream), parts: [] }; };
@@ -571,7 +596,103 @@ async function initMic() {
   renderStatus();
 }
 
-function setMicGain(db) { S.settings.micGain = db; saveSettings(); NS.setGate(); if (E.micGain) E.micGain.gain.setTargetAtTime(dbl(db), E.ctx.currentTime, 0.02); const o = $('dMicGainO'); if (o) o.textContent = '+' + db + ' dB'; const r = $('dMicGain'); if (r) r.value = db; const lr = $('liveStrips-voice-in'); if (lr) { lr.value = db; lr.nextElementSibling.textContent = '+' + db + ' dB'; } }
+function syncNsUi() {
+  const st = S.settings, a = $('setNsAi'), g = $('setGate'), t = $('setGateThr'), o = $('setGateThrO');
+  if (a) a.value = st.nsAi ? '1' : '0'; if (g) g.value = st.gate ? '1' : '0';
+  if (t) { t.value = st.gateThr ?? -35; t.disabled = !st.gate; } if (o) o.textContent = (st.gateThr ?? -35) + ' dB';
+  INPUT.render();
+}
+function setMicGain(db) { S.settings.micGain = db; saveSettings(); NS.setGate(); if (E.pre) E.pre.gain.setTargetAtTime(dbl(db), E.ctx.currentTime, 0.02); const o = $('dMicGainO'); if (o) o.textContent = '+' + db + ' dB'; const r = $('dMicGain'); if (r) r.value = db; const lr = $('liveStrips-voice-in'); if (lr) { lr.value = db; lr.nextElementSibling.textContent = '+' + db + ' dB'; } }
+/* Ingresso voce per microfoni deboli o economici — GPverse OnAir.
+ * • anti-ronzio: tre filtri stretti a 50/100/150 Hz (la corrente di casa) prima della pulizia;
+ * • saturazione: il registratore arrotonda i picchi e qui si avvisa se succede spesso;
+ * • «🪄 Regola da solo»: 3 s di silenzio + 6 s di voce → guadagno, pulizia AI / gate, anti-ronzio, giudizio sul microfono;
+ * • profilo per microfono: le regolazioni si ricordano per nome del microfono e tornano quando lo ricolleghi. */
+const INPUT = {
+  humIn: null, humOut: null, clipT: 0, clipN: 0,
+  build() {
+    const c = E.ctx; let prev = null;
+    for (const f of [50, 100, 150]) { const b = c.createBiquadFilter(); b.type = 'notch'; b.frequency.value = f; b.Q.value = f === 50 ? 8 : 12; if (prev) prev.connect(b); else this.humIn = b; prev = b; }
+    this.humOut = prev;
+  },
+  clipped(n) {
+    this.clipN += n; const now = Date.now();
+    const p = $('micPill'); if (p) { p.classList.add('clip'); clearTimeout(this.clT); this.clT = setTimeout(() => p.classList.remove('clip'), 1500); }
+    if (now - this.clipT > 20000 && this.clipN > 200) { this.clipT = now; this.clipN = 0; toast('⚠ La voce arriva troppo forte e i picchi vengono arrotondati: abbassa un po\' il guadagno ingresso (MIC in alto)'); }
+  },
+  key() { const tr = E.micStream && E.micStream.getAudioTracks()[0]; return ((tr && tr.label) || S.settings.micId || 'predefinito').replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '').trim(); },
+  save() { const st = S.settings; st.micProf = Object.assign({}, st.micProf, { [this.key()]: { gain: st.micGain || 0, nsAi: !!st.nsAi, gate: !!st.gate, gateThr: st.gateThr ?? -35, hum: !!st.hum, at: Date.now() } }); saveSettings(); this.render(); },
+  async recall() {
+    const p = (S.settings.micProf || {})[this.key()]; if (!p) { this.render(); return false; }
+    const st = S.settings; st.nsAi = p.nsAi; st.gate = p.gate; st.gateThr = p.gateThr; st.hum = p.hum; saveSettings();
+    setMicGain(p.gain); syncNsUi(); await NS.wire(); this.render();
+    toast(`🎙 Richiamate le regolazioni di «${this.key()}» (+${p.gain} dB${p.nsAi ? ', pulizia AI' : ''}${p.gate ? ', gate' : ''}${p.hum ? ', anti-ronzio' : ''})`); return true;
+  },
+  render() {
+    const h = $('inHum'); if (h) h.checked = !!S.settings.hum;
+    const o = $('inProf'); if (o) { const p = (S.settings.micProf || {})[E.micOk ? this.key() : '']; o.textContent = p ? `Regolazioni salvate per questo microfono (${new Date(p.at).toLocaleDateString('it-IT')}): tornano da sole quando lo ricolleghi.` : 'Nessuna regolazione salvata per questo microfono: usa «🪄 Regola da solo».'; }
+  },
+  // misura per 'ms' millisecondi: livello per frammento (prima del guadagno) e picco
+  async measure(ms, an, buf, label, out) {
+    const lv = [], T0 = performance.now(); let pk = 0;
+    while (performance.now() - T0 < ms) {
+      out.textContent = label + ' ' + Math.ceil((ms - (performance.now() - T0)) / 1000);
+      await new Promise(r => setTimeout(r, 90));
+      an.getFloatTimeDomainData(buf); let e = 0; for (let i = 0; i < buf.length; i++) { const v = buf[i]; e += v * v; const a = v < 0 ? -v : v; if (a > pk) pk = a; }
+      lv.push(10 * Math.log10(e / buf.length + 1e-12));
+    }
+    return { lv: lv.sort((a, b) => a - b), pk: 20 * Math.log10(pk + 1e-9) };
+  },
+  hum(an) { // ronzio: energia a 50/100/150 Hz rispetto alle frequenze vicine
+    const f = new Float32Array(an.frequencyBinCount); an.getFloatFrequencyData(f); const bin = E.ctx.sampleRate / an.fftSize;
+    const at = (hz) => Math.max(...[-1, 0, 1].map(d => f[Math.round(hz / bin) + d]));
+    const near = (hz) => { const a = []; for (const d of [-9, -7, 7, 9]) a.push(f[Math.round(hz / bin) + d]); return a.reduce((x, y) => x + y, 0) / a.length; };
+    return Math.max(...[50, 100, 150].map(hz => at(hz) - near(hz)));
+  },
+  async auto() {
+    const out = $('inOut'), btn = $('inAuto'); out.hidden = false;
+    if (!E.micOk || !E.micSrc) { out.textContent = 'Microfono non attivo: sceglilo qui sopra.'; return; }
+    if (isRec() || blocked()) return toast('Regola il microfono a registrazione ferma');
+    btn.disabled = true;
+    const an = E.ctx.createAnalyser(); an.fftSize = 16384; an.smoothingTimeConstant = 0.6; E.micSrc.connect(an); const buf = new Float32Array(2048);
+    try {
+      const sil = await this.measure(3000, an, buf, '🤫 Stai in silenzio, misuro il rumore di fondo…', out);
+      const humDb = this.hum(an);
+      const voc = await this.measure(6000, an, buf, '🗣 Ora conta da 1 a 10 con la voce della puntata…', out);
+      const noise = sil.lv[Math.floor(sil.lv.length * 0.5)];
+      const voiced = voc.lv.filter(v => v > noise + 6);
+      if (voiced.length < 8) { out.innerHTML = 'Non ti ho sentito abbastanza: avvicinati al microfono, controlla che sia quello giusto e riprova.' + (noise < -85 ? '<br>Dal microfono arriva silenzio totale: è muto o è quello sbagliato.' : ''); return; }
+      const v90 = voiced[Math.floor(voiced.length * 0.9)];
+      const snr = v90 - noise;
+      // guadagno: voce forte a circa −18 dB, picchi sotto −3 dB
+      const gain = Math.max(0, Math.min(40, Math.round(Math.min(-18 - v90, -3 - voc.pk))));
+      const plan = { gain, nsAi: false, gate: false, gateThr: S.settings.gateThr ?? -35, hum: humDb > 12 };
+      if (snr < 32) plan.nsAi = true;
+      else if (snr < 42) { plan.gate = true; plan.gateThr = Math.round(Math.min(noise + gain + Math.max(8, snr * 0.35), v90 + gain - 16)); }
+      const verdict = snr >= 40 ? ['🟢', 'ottimo'] : snr >= 30 ? ['🟢', 'buono'] : snr >= 20 ? ['🟡', 'al limite: la pulizia AI aiuta molto'] : ['🔴', 'scarso: si sentirà il fruscio anche pulendo'];
+      const lines = [`${verdict[0]} <b>Microfono ${verdict[1]}</b> · voce ${Math.round(snr)} dB sopra il rumore di fondo`];
+      lines.push(`· Guadagno ingresso: <b>+${gain} dB</b>${gain >= 30 ? ' (tanto: il microfono dà poco segnale)' : ''}`);
+      if (plan.nsAi) lines.push('· <b>Pulizia AI</b> accesa: toglie il fruscio di fondo');
+      if (plan.gate) lines.push(`· <b>Noise gate</b> a ${plan.gateThr} dB: silenzio vero tra una frase e l'altra`);
+      if (plan.hum) lines.push(`· <b>Anti-ronzio</b> acceso: ho sentito il ronzio della corrente (${Math.round(humDb)} dB)`);
+      if (voc.pk > -1) lines.push('⚠ Già senza guadagno la voce satura: abbassa il volume del microfono nelle impostazioni audio del sistema e rifai.');
+      if (Math.min(-18 - v90, -3 - voc.pk) > 30) lines.push('💡 <b>Il segnale è molto debole già all\'ingresso.</b> Il guadagno «vero» del microfono sta nel sistema ed è meglio di quello digitale: <i>Linux Mint</i> → Impostazioni audio → Ingresso al 100%; poi da terminale <code>alsamixer</code> → F4 → alza «Mic Boost» / «Front Mic Boost» (+20 dB) → rifai «Regola da solo». <i>Windows</i> → Impostazioni audio → il microfono → volume 100 e, nelle Proprietà → Livelli, «Amplificazione microfono» +20 dB.');
+      if (snr < 20) lines.push('💡 Avvicinati al microfono (un palmo dalla bocca), lontano da PC e ventole: ogni metà distanza sono +6 dB di voce sul rumore.');
+      out.innerHTML = lines.join('<br>') + '<br><button id="inApply" class="go" style="margin-top:6px">✔ Applica e salva per questo microfono</button>';
+      $('inApply').addEventListener('click', async () => {
+        const st = S.settings; st.nsAi = plan.nsAi; st.gate = plan.gate; st.gateThr = plan.gateThr; st.hum = plan.hum; saveSettings();
+        setMicGain(plan.gain); syncNsUi(); await NS.wire(); this.save();
+        out.innerHTML += '<br>✔ Fatto e salvato. Ascoltati con 🎧 per sentire il risultato.'; $('inApply').remove();
+      });
+    } finally { try { E.micSrc.disconnect(an); } catch (e) {} btn.disabled = false; }
+  },
+  ui() {
+    $('inAuto').addEventListener('click', () => this.auto());
+    $('inHum').addEventListener('change', async (e) => { S.settings.hum = e.target.checked; saveSettings(); await NS.wire(); if (E.micOk) this.save(); });
+    this.render();
+  }
+};
+
 /* Canali del microfono. Molti microfoni a jack arrivano su due canali; certe schede audio (spesso su Linux) ne mandano
  * uno invertito: la somma cancella metà voce e il suono diventa vuoto e metallico. Qui si sceglie quale canale usare:
  * «auto» ascolta i primi secondi di voce e decide da solo (controfase o canale muto → si tiene il canale buono). */
@@ -2442,7 +2563,7 @@ const DEV = {
     $('dMicFind').addEventListener('click', () => this.findMic());
     $('dMicGain').value = S.settings.micGain || 0; $('dMicGainO').textContent = '+' + (S.settings.micGain || 0) + ' dB';
     $('dMicGain').addEventListener('input', (e) => setMicGain(+e.target.value));
-    $('dMic').addEventListener('change', async (e) => { if (isRec() || blocked()) return toast('Cambia microfono a registrazione ferma'); S.settings.micId = e.target.value; saveSettings(); await initMic(); this.refresh(); });
+    $('dMic').addEventListener('change', async (e) => { if (isRec() || blocked()) return toast('Cambia microfono a registrazione ferma'); S.settings.micId = e.target.value; saveSettings(); await initMic(); if (E.micOk) await INPUT.recall(); this.refresh(); });
     $('dOut').addEventListener('change', async (e) => { S.settings.outId = e.target.value; saveSettings(); await applySink(); });
     $('dOutTest').addEventListener('click', () => { const o = E.ctx.createOscillator(), g = E.ctx.createGain(); o.frequency.value = 660; g.gain.setValueAtTime(0.0001, now()); g.gain.exponentialRampToValueAtTime(0.3, now() + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, now() + 0.6); o.connect(g); g.connect(E.ctx.destination); o.start(); o.stop(now() + 0.65); });
     $('dCam').addEventListener('change', async (e) => { if (isRec() || blocked()) return toast('Cambia webcam a registrazione ferma'); S.settings.camId = e.target.value; saveSettings(); await CAM.init(e.target.value); this.refresh(); });
@@ -3121,7 +3242,7 @@ function drawMeter(cv, db, ref) {
   } else { g.fillRect(0, 0, lv, h); g.fillStyle = '#fff'; g.fillRect(pos(ref.hold) - 1, 0, 2, h); }
   if (ref.out) { ref.out.textContent = ref.hold <= -59 ? '−∞' : ref.hold.toFixed(1); ref.out.classList.toggle('clip', ref.hold > -1); }
 }
-const inmicHtml = (pre) => `<label class="fad inmic" for="${pre}-in" title="Guadagno del microfono: alza il livello registrato"><span class="fl">Ingresso mic</span><span class="row" style="flex-wrap:nowrap"><input type="range" id="${pre}-in" min="0" max="30" step="1" style="flex:1"><output class="v">+0 dB</output></span></label>`;
+const inmicHtml = (pre) => `<label class="fad inmic" for="${pre}-in" title="Guadagno del microfono: alza il livello registrato"><span class="fl">Ingresso mic</span><span class="row" style="flex-wrap:nowrap"><input type="range" id="${pre}-in" min="0" max="40" step="1" style="flex:1"><output class="v">+0 dB</output></span></label>`;
 const mixStyleNow = () => ORIENT.wide ? (S.settings.mixStyleWide || 'bars') : (S.settings.mixStyle || 'console');
 /* Mixer a barre: "Gain ed EQ" si apre in un pannello sopra la riga, fuori dal mixer */
 function placeEqPop(de) {
@@ -4769,7 +4890,7 @@ function wire() {
   $('devBtn').addEventListener('click', () => DEV.open());
   $('micPill').addEventListener('click', () => DEV.open());
   $('camPill').addEventListener('click', () => DEV.open());
-  DEV.wire(); MON.ui(); MICCH.ui();
+  DEV.wire(); MON.ui(); MICCH.ui(); INPUT.ui();
   // Video
   const vs = S.settings.video;
   const vThr = $('vThr'), vGl = $('vGl');

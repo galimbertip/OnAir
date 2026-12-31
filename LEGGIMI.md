@@ -1,4 +1,4 @@
-# GPverse OnAir V5.1.2 — Come si usa
+# GPverse OnAir V5.2.0 — Come si usa
 
 ## Avvio
 **Consigliato: avvia sempre con `avvia_onair.sh`.** Se apri `index.html` con doppio clic il browser chiede microfono e webcam a ogni avvio e non lascia scegliere i dispositivi per nome.
@@ -56,6 +56,11 @@ Premi **TERMINA**: la registrazione si ferma subito e ti chiede conferma. Si apr
 **Inquadratura con green screen:** nel riquadro VIDEO premi «🎯 Scegli il verde» e clicca sul telo, poi «Green screen». Se si vede qualcosa oltre il telo, premi «✂ Scegli area» e trascina un rettangolo attorno a te e al telo: il resto diventa nero. Con «Ingrandisci area» l'area riempie lo schermo.
 
 **Togliere lo sfondo senza telo — modalità «Persone» (consigliata):** in «⚙ Regola» scegli «Persone» in «Togli lo sfondo senza telo». OnAir riconosce te e gli ospiti e toglie tutto il resto, senza registrare niente; funziona anche se la luce cambia o urti la webcam. Serve l'accelerazione grafica attiva nel browser.
+
+**Microfoni deboli o economici:** clic su MIC in alto → «🪄 Regola da solo». Stai in silenzio 3 secondi, poi conta da 1 a 10 con la voce della puntata: OnAir propone guadagno, pulizia AI o gate, anti-ronzio e ti dà un giudizio (🟢 buono, 🟡 al limite, 🔴 scarso). «Applica» le salva per quel microfono: quando lo ricolleghi tornano da sole.
+- Il guadagno digitale alza anche il fruscio. Se il microfono dà pochissimo segnale, prima alza quello «vero» nel sistema, poi rifai «Regola da solo». Su *Linux Mint*: Impostazioni audio → Ingresso al 100%, poi da terminale `alsamixer` → F4 → «Mic Boost» (o «Front/Rear Mic Boost») a +20 dB, poi Esc. Su *Windows*: Impostazioni audio → il microfono → volume 100; Proprietà → Livelli → «Amplificazione microfono» +20 dB.
+- Avvicinati: un palmo dalla bocca, lontano da ventole e PC. Ogni volta che dimezzi la distanza guadagni 6 dB di voce sul rumore.
+- Se la spia MIC lampeggia rossa la voce arriva troppo forte: il limitatore la salva, ma abbassa un po' il guadagno.
 
 **Prove del microfono:** clic su MIC in alto (Dispositivi). «🎧 Ascoltati» (tasto A) ti fa sentire il microfono in cuffia mentre parli: «come in puntata» è il suono finale, «grezzo» è quello che arriva dal jack. Solo con le cuffie (con le casse fischia); non finisce nella registrazione. Con le cuffie Bluetooth il ritardo è alto e ti senti «in eco»: per le prove meglio quelle a filo.
 

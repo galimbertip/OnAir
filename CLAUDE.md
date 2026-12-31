@@ -32,6 +32,7 @@ Versione `V.major.minor.patch`, mostrata nell'app; all'avvio, se è cambiata, l'
   - Teleprompter `TP` (modi fixed/voice/follow), `VF` (segue le parole), segnali nel testo `[SIGLA]`, `[CAPITOLO]`… (`TP.fire` salva `dataset.ft`; al re-take si riarmano solo quelli dopo il punto di ripresa).
   - `DIC` pronuncia, `DOCK` finestre staccate, `CARD`, `SIGV`/`SIGBAR` sigla video, `ED`/`EDIT` montaggio, `NS` pulizia (RNNoise + gate).
   - Protezioni e servizio: `GUARD` (scrittura fallita, spazio, wake lock, microfono perso, file orfani), `TRASH` (cestino 7 giorni), `BACKUP` (copia .onair in una cartella), `SNAP` (anteprima posizione al re-take), `MARK` (tasto X, punti da rivedere), `PRE` (controllo prima di partire), `ETA` (durata stimata).
+  - Ingresso: `INPUT` (🪄 regola da solo, profili per microfono, anti-ronzio 50 Hz, avviso saturazione); catena micSrc → `E.pre` (guadagno) → anti-ronzio → RNNoise → gate → `E.micGain` (=1) → registratore con limitatore (2 ms di anticipo, `f0` compensato).
   - Microfono: `MICCH` (canali separati: riconosce controfase/canale muto → voce metallica; `rawDb()` = livello prima dei filtri), `MON` (🎧 ascolto in cuffia, tasto A), diagnosi «🔧 Controlla il microfono» (metallico + volume che va e viene).
 
 ## Prove (Playwright, Chromium headless)
@@ -43,7 +44,7 @@ node tgiro.js                      # giro completo (18 passaggi)
 node tguard.js                     # protezioni
 node tretake_full.js 8779 follow   # anche: fixed, "follow dentro", voice
 node tretake_stream.js 8779 fx/sott_lungo.mp3
-node tstream.js; node tnuove.js; node tmon.js; node tmetal.js; node tmicvol.js
+node tstream.js; node tnuove.js; node tmon.js; node tmetal.js; node tmicvol.js; node tmicin.js
 ```
 Limiti noti dell'ambiente di prova (non sono bug): il wake lock («schermo acceso») è sempre negato in headless;
 `tretake_full voice` ogni tanto fallisce «la sigla parte dopo la prima frase» perché il microfono finto emette bip a intermittenza;

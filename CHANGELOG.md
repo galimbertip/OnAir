@@ -7,6 +7,13 @@ Schema: **V.maior.minor.patch**
 
 La versione è visibile nell'app (in alto, accanto al logo) e cliccandola si vedono le novità.
 
+## V5.2.0 — 01/01/2027
+- «🪄 Regola da solo»: misura rumore di fondo (3 s) e voce (6 s), propone guadagno (voce a ~−18 dB, picchi sotto −3 dB), pulizia AI (rapporto voce/rumore < 32 dB) o gate (< 42 dB), anti-ronzio (ronzio a 50/100/150 Hz rilevato), giudizio sul microfono e consigli (Mic Boost di sistema, distanza).
+- Profili per microfono (per nome): richiamati al cambio/ricollegamento.
+- Catena d'ingresso: microfono → guadagno (fino a +40 dB) → anti-ronzio → pulizia AI → gate → registrazione (prima il guadagno stava dopo la pulizia).
+- Limitatore con 2 ms di anticipo nel registratore (tetto −1 dB) + arrotondamento di sicurezza; avviso e spia MIC rossa quando satura.
+- Nuova prova: tests/tmicin.js.
+
 ## V5.1.2 — 21/12/2026
 - Quando l'app si aggiorna non cancella più le copie offline delle altre app GPverse (stanno tutte su galimbertip.github.io e condividono le cache)
 
