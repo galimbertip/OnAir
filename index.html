@@ -51,7 +51,8 @@ button:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
 .boot h1{font:900 44px var(--f-display);margin:0;letter-spacing:.06em;color:var(--cyan);text-shadow:0 0 18px rgba(58,232,255,.55)}
 .boot p{margin:0;color:var(--dim);max-width:42ch}
 .btn-big{font:700 16px var(--f-display);letter-spacing:.12em;padding:16px 28px;border-radius:12px;background:linear-gradient(180deg,rgba(58,232,255,.18),rgba(141,123,255,.12));border-color:var(--cyan-d);box-shadow:var(--glow)}
-.dev .chk{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.dev-all{gap:10px;align-items:baseline;margin:-4px 0 8px;font-size:12px;color:var(--dim)}
+.dev .chk,.dev-all .chk{display:inline-flex;align-items:center;gap:6px;font-size:13px}
 #micPill.clip{background:var(--rec)!important;color:#fff!important}
 .dev .mon{display:flex;flex-direction:column;gap:6px;margin-top:6px;padding-top:8px;border-top:1px dashed var(--line2)}
 .dev .mon #monOn[aria-pressed="true"]{border-color:var(--rec);color:#fff;box-shadow:0 0 12px rgba(255,61,110,.45)}
@@ -582,7 +583,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
     <p>Studio di registrazione per il podcast. Usa le cuffie: il microfono deve sentire solo la tua voce, la musica la mixa OnAir.</p>
     <button id="bootBtn" class="btn-big">ACCENDI LO STUDIO</button>
     <div id="bootErr" class="err" hidden></div>
-    <span class="ver" id="bootVer">V5.2.0</span>
+    <span class="ver" id="bootVer">V5.2.1</span>
   </div>
 </div>
 
@@ -590,7 +591,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
   <header class="top">
     <img class="logo" src="assets/onair-icon.svg" alt="">
     <div class="brand"><small>GPVERSE</small><b>OnAir</b></div>
-    <button class="ver" id="verBtn" title="Novità di questa versione">V5.2.0</button>
+    <button class="ver" id="verBtn" title="Novità di questa versione">V5.2.1</button>
     <span class="sp"></span>
     <span class="pill click" id="micPill" title="Controllo dispositivi">MIC</span>
     <span class="pill click" id="camPill" title="Controllo dispositivi">CAM</span>
@@ -719,7 +720,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
   </div>
 
   <div class="keys" id="keysLegend"></div>
-  <div class="foot"><span>GPverse OnAir · <span id="footVer">V5.2.0</span></span><span id="footInfo"></span></div>
+  <div class="foot"><span>GPverse OnAir · <span id="footVer">V5.2.1</span></span><span id="footInfo"></span></div>
 </div>
 
 <!-- Pausa / Re-take -->
@@ -777,6 +778,7 @@ body.tponly.showbar #dockHost>.prompter .pt-bar{display:flex;position:fixed;top:
 <div class="modal" id="devModal" hidden>
   <div class="sheet" role="dialog" aria-labelledby="devTitle">
     <h3 id="devTitle">CONTROLLO DISPOSITIVI <span class="sp"></span><button id="devRefresh" title="Cerca di nuovo microfoni, uscite e webcam">↻ Ricarica elenco</button></h3>
+    <div class="row dev-all"><label class="chk" title="Mostra anche le prese senza niente collegato, i «Monitor» delle casse e i dispositivi virtuali"><input type="checkbox" id="devAll"> Mostra anche quelli non collegati o virtuali</label><span class="note" id="devHid" hidden></span></div>
     <p class="why" id="devFile" hidden style="margin:0"></p>
     <div class="dev">
       <section>

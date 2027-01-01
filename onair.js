@@ -4,9 +4,12 @@
  */
 'use strict';
 
-const APP = { name: 'GPverse OnAir', version: '5.2.0' };
+const APP = { name: 'GPverse OnAir', version: '5.2.1' };
 
 const CHANGELOG = [
+  { v: '5.2.1', date: '01/01/2027', title: 'Dispositivi: solo quelli collegati davvero', items: [
+    'In Dispositivi l\'elenco mostra solo microfoni, uscite e webcam veri: spariscono i «Monitor di…» di Linux (sono l\'audio delle casse, non microfoni), il «Missaggio stereo» di Windows, i cavi e le webcam virtuali, i doppioni e le prese jack senza niente collegato (OnAir le ascolta mezzo secondo: silenzio assoluto = vuota).',
+    'Quando colleghi un microfono l\'elenco si aggiorna da solo; «Mostra anche quelli non collegati o virtuali» li fa riapparire tutti. Quello che stai usando non sparisce mai.' ] },
   { v: '5.2.0', date: '01/01/2027', title: 'Anche i microfoni economici suonano bene', items: [
     '🪄 Regola da solo (MIC in alto): 3 secondi di silenzio e 6 di voce, poi OnAir sceglie il guadagno giusto, accende la pulizia AI o il gate se serve, toglie il ronzio e ti dice quanto è buono il microfono. Se il segnale è troppo debole ti spiega come alzare il guadagno «vero» nel sistema (su Mint: Mic Boost in alsamixer).',
     'Regolazioni salvate per ogni microfono: quando ricolleghi quel microfono tornano da sole.',
@@ -681,7 +684,7 @@ const INPUT = {
       out.innerHTML = lines.join('<br>') + '<br><button id="inApply" class="go" style="margin-top:6px">✔ Applica e salva per questo microfono</button>';
       $('inApply').addEventListener('click', async () => {
         const st = S.settings; st.nsAi = plan.nsAi; st.gate = plan.gate; st.gateThr = plan.gateThr; st.hum = plan.hum; saveSettings();
-        setMicGain(plan.gain); syncNsUi(); await NS.wire(); this.save();
+        setMicGain(plan.gain); this.save(); syncNsUi(); await NS.wire();   // profilo salvato subito: la pulizia AI può metterci un po' a caricarsi
         out.innerHTML += '<br>✔ Fatto e salvato. Ascoltati con 🎧 per sentire il risultato.'; $('inApply').remove();
       });
     } finally { try { E.micSrc.disconnect(an); } catch (e) {} btn.disabled = false; }
@@ -2487,7 +2490,44 @@ const V = {
 
 /* ------------------------------------------------------------------ Controllo dispositivi */
 const DEV = {
-  asked: false, first: false,
+  asked: false, first: false, sig: {}, probing: false,
+  /* Solo i dispositivi veri: fuori i «Monitor di…» di Linux (sono l'audio delle casse), il «Missaggio stereo» di Windows,
+   * i cavi e le webcam virtuali, i doppioni e i microfoni che danno silenzio assoluto (presa jack senza niente attaccato). */
+  VIRT: /^monitor (of|di|de|du|von)\b|\bmonitor$|stereo ?mix|missaggio stereo|mezcla est[eé]reo|what ?u ?hear|wave ?out|loopback|\bvb-?audio\b|\bcable (in|out)put\b|voicemeeter|virtual|virtuale|echo[- ]?cancel|null (output|sink)|dummy|obs virtual|snap camera|steam streaming|nvidia broadcast|krisp/i,
+  real(list, current, kind) {
+    const seen = new Set(), keep = [], hid = [];
+    for (const x of list) {
+      if (!x.deviceId) continue;
+      const lab = (x.label || '').trim(), k = lab.toLowerCase() + '|' + (x.groupId || '');
+      const virt = lab && this.VIRT.test(lab), dup = lab && seen.has(lab.toLowerCase()), mute = kind === 'mic' && this.sig[x.deviceId] === 'muto';
+      if (lab) seen.add(lab.toLowerCase());
+      if (dup && x.deviceId !== current) continue;
+      if ((virt || mute) && x.deviceId !== current) { hid.push(x); continue; }
+      keep.push(Object.assign({}, x, { label: lab + (virt ? ' (virtuale)' : mute ? ' (nessun segnale)' : ''), deviceId: x.deviceId }));
+    }
+    return { keep, hid };
+  },
+  // apre ogni microfono per mezzo secondo: silenzio assoluto = niente collegato a quella presa
+  async probe(mics) {
+    if (this.probing || isRec() || blocked() || !E.ctx) return false;
+    const todo = mics.filter(m => m.deviceId && !(m.deviceId in this.sig) && m.deviceId !== S.settings.micId && !this.VIRT.test(m.label || ''));
+    if (!todo.length) return false; this.probing = true; let changed = false;
+    const note = $('devHid'); if (note) { note.hidden = false; note.textContent = 'Controllo quali microfoni sono collegati davvero…'; }
+    for (const m of todo) {
+      let st = null, res = 'ok';
+      try {
+        st = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: m.deviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+        const src = E.ctx.createMediaStreamSource(st), an = E.ctx.createAnalyser(); an.fftSize = 2048; src.connect(an); const b = new Float32Array(2048);
+        let pk = 0; const t0 = performance.now(); await new Promise(r => setTimeout(r, 120));
+        while (performance.now() - t0 < 600) { an.getFloatTimeDomainData(b); for (let i = 0; i < b.length; i++) { const v = b[i] < 0 ? -b[i] : b[i]; if (v > pk) pk = v; } await new Promise(r => setTimeout(r, 60)); }
+        try { src.disconnect(); } catch (e) {}
+        res = pk < 3e-5 ? 'muto' : 'ok';   // sotto −90 dB: nemmeno il fruscio dell'ingresso
+      } catch (e) { res = 'err'; }      // occupato da un altro programma: lo lascio in elenco
+      if (st) st.getTracks().forEach(t => t.stop());
+      this.sig[m.deviceId] = res; if (res === 'muto') changed = true;
+    }
+    this.probing = false; return changed;
+  },
   async permissions() {
     try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); } catch (e) {}
     if (S.settings.camId !== 'none' && !CAM.ok) { try { const s = await navigator.mediaDevices.getUserMedia({ video: true }); s.getTracks().forEach(t => t.stop()); } catch (e) { CAM.err = e; } }
@@ -2497,7 +2537,11 @@ const DEV = {
     let d = []; try { d = await navigator.mediaDevices.enumerateDevices(); } catch (e) {}
     const pick = (k) => d.filter(x => x.kind === k && x.deviceId !== 'default' && x.deviceId !== 'communications');
     this.noIds = d.some(x => !x.deviceId);
-    return { mic: pick('audioinput'), out: pick('audiooutput'), cam: pick('videoinput') };
+    const raw = { mic: pick('audioinput'), out: pick('audiooutput'), cam: pick('videoinput') }; this.raw = raw;
+    if (S.settings.devAll) return raw;
+    const m = this.real(raw.mic, S.settings.micId, 'mic'), o = this.real(raw.out, S.settings.outId, 'out'), c = this.real(raw.cam, S.settings.camId, 'cam');
+    this.hidden = [...m.hid, ...o.hid, ...c.hid];
+    return { mic: m.keep, out: o.keep, cam: c.keep };
   },
   fill(sel, items, current, first, label) {
     sel.replaceChildren();
@@ -2507,8 +2551,11 @@ const DEV = {
     sel.value = ok ? current : sel.options[0] ? sel.options[0].value : '';
     return ok;
   },
-  async refresh() {
-    const L = await this.scan(); this.L = L;
+  async refresh(again = true) {
+    this.hidden = []; const L = await this.scan(); this.L = L;
+    const hn = $('devHid'), all = $('devAll'), nh = (this.hidden || []).length;
+    if (all) all.checked = !!S.settings.devAll;
+    if (hn) { hn.hidden = !nh; hn.textContent = nh ? `Nascosti ${nh} dispositivi non collegati o virtuali: ${this.hidden.map(x => x.label || '?').join(', ')}.` : ''; }
     const fw = $('devFile'); if (fw) { const file = location.protocol === 'file:'; fw.hidden = !(file || this.noIds); fw.textContent = (file ? 'OnAir è aperto come file: il browser chiede i permessi a ogni avvio' : 'Il browser non ha ancora dato l\'elenco completo dei dispositivi') + (this.noIds ? ' e non lascia scegliere microfono e webcam per nome (usa quelli predefiniti di sistema).' : '.') + (file ? ' Per ricordare tutto, avvia OnAir con avvia_onair.sh (vedi LEGGIMI).' : ' Premi ↻ Ricarica elenco dopo aver dato i permessi.'); }
     const st = (id, txt, cls) => { const e = $(id); e.textContent = txt; e.className = 'st ' + cls; };
     const micOk = this.fill($('dMic'), L.mic, S.settings.micId || '', [['', 'Predefinito di sistema']], 'Microfono');
@@ -2528,6 +2575,8 @@ const DEV = {
     st('dCamSt', txt.replace('CAM ', '').replace('NO CAM', 'SOLO AUDIO'), cls === 'on' ? 'ok' : cls === 'bad' ? 'bad' : 'warn');
     const w = $('dCamWhy'); w.textContent = msg || why; w.hidden = !(msg || why);
     $('dCamPrev').srcObject = CAM.stream || null;
+    if (again && !S.settings.devAll && this.raw && await this.probe(this.raw.mic)) return this.refresh(false);
+    if (hn && !this.probing && !nh) hn.hidden = true;
   },
   async open(first = false) {
     this.first = first; $('devModal').hidden = false; $('devGo').textContent = first ? 'ENTRA IN STUDIO' : 'FATTO';
@@ -2561,15 +2610,16 @@ const DEV = {
   close() { $('devModal').hidden = true; $('dCamPrev').srcObject = null; if (this.first) { this.first = false; if (!E.micOk) toast('Microfono non attivo: puoi usare la regia, ma non registrare'); } },
   wire() {
     $('dMicFind').addEventListener('click', () => this.findMic());
+    $('devAll').addEventListener('change', (e) => { S.settings.devAll = e.target.checked; saveSettings(); this.refresh(); });
     $('dMicGain').value = S.settings.micGain || 0; $('dMicGainO').textContent = '+' + (S.settings.micGain || 0) + ' dB';
     $('dMicGain').addEventListener('input', (e) => setMicGain(+e.target.value));
     $('dMic').addEventListener('change', async (e) => { if (isRec() || blocked()) return toast('Cambia microfono a registrazione ferma'); S.settings.micId = e.target.value; saveSettings(); await initMic(); if (E.micOk) await INPUT.recall(); this.refresh(); });
     $('dOut').addEventListener('change', async (e) => { S.settings.outId = e.target.value; saveSettings(); await applySink(); });
     $('dOutTest').addEventListener('click', () => { const o = E.ctx.createOscillator(), g = E.ctx.createGain(); o.frequency.value = 660; g.gain.setValueAtTime(0.0001, now()); g.gain.exponentialRampToValueAtTime(0.3, now() + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, now() + 0.6); o.connect(g); g.connect(E.ctx.destination); o.start(); o.stop(now() + 0.65); });
     $('dCam').addEventListener('change', async (e) => { if (isRec() || blocked()) return toast('Cambia webcam a registrazione ferma'); S.settings.camId = e.target.value; saveSettings(); await CAM.init(e.target.value); this.refresh(); });
-    $('devRefresh').addEventListener('click', async () => { this.asked = false; CAM.stop(); await this.permissions(); await this.refresh(); toast('Elenco aggiornato'); });
+    $('devRefresh').addEventListener('click', async () => { this.asked = false; this.sig = {}; CAM.stop(); await this.permissions(); await this.refresh(); toast('Elenco aggiornato'); });
     $('devGo').addEventListener('click', () => this.close());
-    if (navigator.mediaDevices && 'ondevicechange' in navigator.mediaDevices) navigator.mediaDevices.addEventListener('devicechange', () => { if (!$('devModal').hidden) this.refresh(); });
+    if (navigator.mediaDevices && 'ondevicechange' in navigator.mediaDevices) navigator.mediaDevices.addEventListener('devicechange', () => { this.sig = {}; if (!$('devModal').hidden) this.refresh(); });
   }
 };
 async function applySink() {

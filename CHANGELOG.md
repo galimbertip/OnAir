@@ -7,6 +7,10 @@ Schema: **V.maior.minor.patch**
 
 La versione è visibile nell'app (in alto, accanto al logo) e cliccandola si vedono le novità.
 
+## V5.2.1 — 01/01/2027
+- Dispositivi: elenco filtrato ai dispositivi reali — esclusi per nome i virtuali/loopback (Monitor di…, Missaggio stereo, VB-Cable, VoiceMeeter, Echo-Cancel, OBS Virtual Camera…), i doppioni, e i microfoni in silenzio assoluto (< −90 dB in 0,6 s: presa senza niente collegato). Il dispositivo in uso resta sempre; spunta «Mostra anche…» per vedere tutto; ricontrollo automatico al collegamento (devicechange) e con ↻.
+- Nuova prova: tests/tdev.js.
+
 ## V5.2.0 — 01/01/2027
 - «🪄 Regola da solo»: misura rumore di fondo (3 s) e voce (6 s), propone guadagno (voce a ~−18 dB, picchi sotto −3 dB), pulizia AI (rapporto voce/rumore < 32 dB) o gate (< 42 dB), anti-ronzio (ronzio a 50/100/150 Hz rilevato), giudizio sul microfono e consigli (Mic Boost di sistema, distanza).
 - Profili per microfono (per nome): richiamati al cambio/ricollegamento.

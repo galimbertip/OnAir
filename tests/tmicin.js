@@ -31,7 +31,7 @@ const fake = `(() => { const orig = navigator.mediaDevices.getUserMedia.bind(nav
   ok(g >= 20 && g <= 40, 'propone un guadagno alto per la voce debole', '+' + g + ' dB');
   ok(/Pulizia AI/.test(t), 'col fruscio propone la pulizia AI'); ok(/Anti-ronzio/.test(t), 'sente il ronzio e propone l\'anti-ronzio');
   ok(/al limite|scarso|buono/.test(t), 'dà un giudizio sul microfono', t.split('·')[0].trim());
-  await p.click('#inApply'); await p.waitForTimeout(800);
+  await p.click('#inApply'); await p.waitForFunction(() => !document.getElementById('inApply'), null, { timeout: 20000 });
   const st = await p.evaluate(() => ({ g: S.settings.micGain, ai: S.settings.nsAi, hum: S.settings.hum, pre: Math.round(20 * Math.log10(E.pre.gain.value)), prof: Object.keys(S.settings.micProf || {}), hc: $('inHum').checked, nsSel: $('setNsAi').value }));
   ok(st.g === g && st.ai && st.hum && st.pre === g && st.hc && st.nsSel === '1', 'applicato: guadagno, pulizia AI, anti-ronzio (anche nei comandi)', JSON.stringify(st));
   ok(st.prof.length === 1, 'salvato come profilo di questo microfono', st.prof[0]);

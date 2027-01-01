@@ -1,4 +1,4 @@
-# GPverse OnAir V5.2.0 — Come si usa
+# GPverse OnAir V5.2.1 — Come si usa
 
 ## Avvio
 **Consigliato: avvia sempre con `avvia_onair.sh`.** Se apri `index.html` con doppio clic il browser chiede microfono e webcam a ogni avvio e non lascia scegliere i dispositivi per nome.
@@ -56,6 +56,8 @@ Premi **TERMINA**: la registrazione si ferma subito e ti chiede conferma. Si apr
 **Inquadratura con green screen:** nel riquadro VIDEO premi «🎯 Scegli il verde» e clicca sul telo, poi «Green screen». Se si vede qualcosa oltre il telo, premi «✂ Scegli area» e trascina un rettangolo attorno a te e al telo: il resto diventa nero. Con «Ingrandisci area» l'area riempie lo schermo.
 
 **Togliere lo sfondo senza telo — modalità «Persone» (consigliata):** in «⚙ Regola» scegli «Persone» in «Togli lo sfondo senza telo». OnAir riconosce te e gli ospiti e toglie tutto il resto, senza registrare niente; funziona anche se la luce cambia o urti la webcam. Serve l'accelerazione grafica attiva nel browser.
+
+**Dispositivi:** l'elenco mostra solo quelli collegati davvero (niente «Monitor di…», «Missaggio stereo», dispositivi virtuali, doppioni o prese jack vuote). Se ti serve uno di quelli nascosti, spunta «Mostra anche quelli non collegati o virtuali». Colleghi un microfono? L'elenco si aggiorna da solo (o premi ↻ Ricarica elenco).
 
 **Microfoni deboli o economici:** clic su MIC in alto → «🪄 Regola da solo». Stai in silenzio 3 secondi, poi conta da 1 a 10 con la voce della puntata: OnAir propone guadagno, pulizia AI o gate, anti-ronzio e ti dà un giudizio (🟢 buono, 🟡 al limite, 🔴 scarso). «Applica» le salva per quel microfono: quando lo ricolleghi tornano da sole.
 - Il guadagno digitale alza anche il fruscio. Se il microfono dà pochissimo segnale, prima alza quello «vero» nel sistema, poi rifai «Regola da solo». Su *Linux Mint*: Impostazioni audio → Ingresso al 100%, poi da terminale `alsamixer` → F4 → «Mic Boost» (o «Front/Rear Mic Boost») a +20 dB, poi Esc. Su *Windows*: Impostazioni audio → il microfono → volume 100; Proprietà → Livelli → «Amplificazione microfono» +20 dB.
